@@ -523,6 +523,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (stopped || paused) { ui.postDelayed(this::fpsTick, 2000); return; }   // nothing to show: no readings (thermal, battery, the host's counters) while suspended
         boolean on = overlayOn();
         CharSequence t = on ? stats.tick(layerMessage) : null, g = on && Prefs.overlayItem(this, "tag") ? tag.getText() : null;
+        String f4 = on && Prefs.overlayItem(this, "fsr4") ? Native.fsr4Status() : null;   // the FSR 4.1 Lite mode's line (NPU or GPU, or why not), shown while the mode is in use, the overlay is on and its "FSR 4.1 Lite" item is
+        if (f4 != null && !f4.isEmpty()) t = t == null ? f4 : android.text.TextUtils.concat(t, "\n", f4);
         boolean host = tagBlock.host(g) & fpsBlock.host(t);   // both every time: a block that is off empties its corner
         fps.setVisibility(!host && t != null ? View.VISIBLE : View.GONE);
         tag.setVisibility(!host && g != null ? View.VISIBLE : View.GONE);
@@ -709,6 +711,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         } else if (cap >= 0) env.add("DM_FPS_TARGET=" + cap);
         if (Prefs.frameSkip(id) && !Prefs.decouple(this, id)) env.add("DM_FPS_DECOUPLE=0");   // Full game speed at low frame rates off for a frame-skip game (the in-game panel changes it live); its presentation stays the game's interval
         if (Prefs.steps(id) && Prefs.hold60(this, id)) env.add("DM_FPS_HOLD60=1");   // Hold 60 fps: one step a frame at the cap of 60 (the in-game panel changes it live)
+        env.add("ADSP_LIBRARY_PATH=" + new File(getFilesDir(), "fsr4/adsp").getPath() + ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp");   // FSR 4.1 Lite on the NPU: FastRPC reads this when the process starts, so the Hexagon skeleton in files/fsr4/adsp is found (the vendor folders stay)
         String gpuNote = GpuDriver.env(this, id, env);   // the game's GPU driver, else the main screen's (DM_VK_DRIVER)
         String ts = Prefs.gpuTs(this, id);   // Game settings › GPU timing; unset: the profile's gpu_timestamps (a DM_NVN_GPU_TS line of env.txt or the game's own lines comes later and wins)
         if (ts != null) env.add("DM_NVN_GPU_TS=" + ts);

@@ -659,6 +659,11 @@ JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_renderSet(JNIEnv *en
 void nxhost_drs_set(int min_pct, int max_pct);   // probe.c: Donkey Kong Bananza's dynamic resolution range, % of the window (0 = the game's own)
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_drsSet(JNIEnv *env, jclass cls, jint lo, jint hi) { (void)env; (void)cls; if (nxhost_drs_set) nxhost_drs_set(lo, hi); }
 // The in-game panel's Upscaler rows (SidePanel, GameUpscaler.shown): whether the running game dispatched a network DM_VK_NDSR can replace; -1 when this host cannot say
+#pragma weak nxhost_fsr4_status
+int nxhost_fsr4_status(char *buf, int n);   // vka_ndsr_fsr4.inc: the FSR 4.1 Lite mode's state for the overlay ("" = not in use)
+JNIEXPORT jstring JNICALL Java_dev_nxnative_android_Native_fsr4Status(JNIEnv *env, jclass cls) {
+    (void)cls; char b[160] = ""; if (nxhost_fsr4_status) nxhost_fsr4_status(b, sizeof b); return (*env)->NewStringUTF(env, b);
+}
 #pragma weak nxhost_ndsr_status
 extern int nxhost_vk_prepare_compute(void);
 JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_prepareCompute(JNIEnv *env, jclass cls) {

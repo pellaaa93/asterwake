@@ -778,6 +778,7 @@
         <item>FSR 1 (ostry, szybki; zbyt jasny w sterowniku Qualcomm w niektórych grach)</item>
         <item>Natywny (najostrzejszy, najwolniejszy)</item>
         <item>SGSR 1 (ostry, szybki, jeden przebieg)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Wyłączona</item>
@@ -791,6 +792,7 @@
         <item>FSR 1 (ostry, szybki)</item>
         <item>Dwuliniowe (najszybsze, najmiększe)</item>
         <item>FSR 3.1 (ostry, stabilny)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Najbliższy sąsiad</item>

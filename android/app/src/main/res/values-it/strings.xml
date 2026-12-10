@@ -774,6 +774,7 @@
         <item>FSR 1 (nitido, veloce; troppo luminoso con il driver Qualcomm in alcuni giochi)</item>
         <item>Nativo (il più nitido, il più lento)</item>
         <item>SGSR 1 (nitido, veloce, un solo pass)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>No</item>
@@ -787,6 +788,7 @@
         <item>FSR 1 (nitido, veloce)</item>
         <item>Bilineare (il più veloce, il più morbido)</item>
         <item>FSR 3.1 (nitido, stabile)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Nearest neighbor</item>
@@ -1055,6 +1057,7 @@
     <string name="game_auto">Auto</string>
     <string name="game_memory_the_game_s_and">Memoria: quella del gioco e quella del telefono</string>
     <string name="game_build_tag">Tag della build</string>
+    <string name="game_fsr4_line">Stato FSR 4.1 Lite (NPU o GPU, tempo)</string>
     <string name="game_battery_temperature_and_level">Temperatura e livello della batteria</string>
     <string name="game_cpu_clock_caps">Limiti di clock della CPU</string>
     <string name="game_gpu_time_a_frame">Tempo GPU per fotogramma</string>

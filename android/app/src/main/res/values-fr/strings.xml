@@ -774,6 +774,7 @@
         <item>FSR 1 (net, rapide ; trop lumineux sur le pilote de Qualcomm dans certains jeux)</item>
         <item>Natif (le plus net, le plus lent)</item>
         <item>SGSR 1 (net, rapide, une seule passe)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Désactivé</item>
@@ -787,6 +788,7 @@
         <item>FSR 1 (net, rapide)</item>
         <item>Bilinéaire (le plus rapide, le plus doux)</item>
         <item>FSR 3.1 (net, stable)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Plus proche voisin</item>

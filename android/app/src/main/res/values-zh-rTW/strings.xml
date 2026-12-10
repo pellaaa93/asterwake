@@ -766,6 +766,7 @@
         <item>FSR 1（銳利，快速；在某些遊戲中 Qualcomm 驅動上會偏亮）</item>
         <item>原生（最銳利，最慢）</item>
         <item>SGSR 1（銳利，快速，單通道）</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>關</item>
@@ -779,6 +780,7 @@
         <item>FSR 1（銳利，快速）</item>
         <item>雙線性（最快，最柔和）</item>
         <item>FSR 3.1（銳利，穩定）</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>最近鄰</item>

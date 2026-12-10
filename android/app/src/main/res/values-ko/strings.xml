@@ -766,6 +766,7 @@
         <item>FSR 1(선명, 빠름, 일부 게임에서 Qualcomm 드라이버 사용 시 너무 밝음)</item>
         <item>네이티브(가장 선명, 가장 느림)</item>
         <item>SGSR 1(선명, 빠름, 단일 패스)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>끔</item>
@@ -779,6 +780,7 @@
         <item>FSR 1(선명, 빠름)</item>
         <item>바이리니어(가장 빠름, 가장 부드러움)</item>
         <item>FSR 3.1(선명, 안정적)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>최근접 이웃</item>

@@ -770,6 +770,7 @@
         <item>FSR 1 (scharf, schnell; bei Qualcomms Treiber in manchen Spielen zu hell)</item>
         <item>Nativ (am schärfsten, am langsamsten)</item>
         <item>SGSR 1 (scharf, schnell, ein Pass)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Aus</item>
@@ -783,6 +784,7 @@
         <item>FSR 1 (scharf, schnell)</item>
         <item>Bilinear (am schnellsten, am weichsten)</item>
         <item>FSR 3.1 (scharf, stabil)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Nearest Neighbor</item>

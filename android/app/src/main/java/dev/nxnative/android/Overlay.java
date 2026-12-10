@@ -62,6 +62,7 @@ final class Overlay {
             {"battery", Tx.s(R.string.game_battery_temperature_and_level)},
             {"tag", Tx.s(R.string.game_build_tag)},
             {"memory", Tx.s(R.string.game_memory_the_game_s_and)},
+            {"fsr4", Tx.s(R.string.game_fsr4_line)},
     };
 
     /** The three choices of the "Building shaders" label (Prefs.layerLabel, LayerStatus.LABEL_*), in that order */

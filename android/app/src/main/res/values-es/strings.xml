@@ -774,6 +774,7 @@
         <item>FSR 1 (nítido, rápido; demasiado brillante en el controlador de Qualcomm en algunos juegos)</item>
         <item>Nativo (el más nítido, el más lento)</item>
         <item>SGSR 1 (nítido, rápido, una pasada)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Desactivado</item>
@@ -787,6 +788,7 @@
         <item>FSR 1 (nítido, rápido)</item>
         <item>Bilineal (el más rápido, el más suave)</item>
         <item>FSR 3.1 (nítido, estable)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Vecino más cercano</item>

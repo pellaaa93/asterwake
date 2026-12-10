@@ -786,6 +786,7 @@
         <item>FSR 1 (حاد، سريع؛ ساطع أكثر من اللازم على تعريف Qualcomm في بعض الألعاب)</item>
         <item>أصلي (الأحد، الأبطأ)</item>
         <item>SGSR 1 (حاد، سريع، تمريرة واحدة)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>متوقف</item>
@@ -799,6 +800,7 @@
         <item>FSR 1 (حاد، سريع)</item>
         <item>ثنائي الخطية (الأسرع، الأنعم)</item>
         <item>FSR 3.1 (حاد، مستقر)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>أقرب جار</item>

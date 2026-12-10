@@ -770,6 +770,7 @@
         <item>FSR 1 (keskin, hızlı; bazı oyunlarda Qualcomm sürücüsünde fazla parlak)</item>
         <item>Yerel (en keskin, en yavaş)</item>
         <item>SGSR 1 (keskin, hızlı, tek geçiş)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Kapalı</item>
@@ -783,6 +784,7 @@
         <item>FSR 1 (keskin, hızlı)</item>
         <item>Bilinear (en hızlı, en yumuşak)</item>
         <item>FSR 3.1 (keskin, dengeli)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>En yakın komşu</item>

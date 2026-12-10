@@ -778,6 +778,7 @@
         <item>FSR 1 (чіткий, швидкий; занадто яскравий на драйвері Qualcomm у деяких іграх)</item>
         <item>Нативний (найчіткіший, найповільніший)</item>
         <item>SGSR 1 (чіткий, швидкий, в один прохід)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Вимкнено</item>
@@ -791,6 +792,7 @@
         <item>FSR 1 (чіткий, швидкий)</item>
         <item>Білінійний (найшвидший, найм\'якший)</item>
         <item>FSR 3.1 (чіткий, стабільний)</item>
+        <item>FSR 4.1 Lite (AI upscaler on the NPU, experimental)</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Найближчий сусід</item>
