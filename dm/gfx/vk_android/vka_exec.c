@@ -1889,6 +1889,11 @@ static void dlss_eval(const p_dlss *o) {
         if (!o->base[DLSS_DEPTH][0] && !o->base[DLSS_DEPTH][1] && !o->base[DLSS_MOTION][0] && !o->base[DLSS_MOTION][1] && vka_dlss_fsr3(g_cb, s, sfmt, d, enc, z, m, &f)) { vka_img_written(d); g_stat_ops++; return; }
         mode = 2;
     }
+    if (mode == 5) {   // FSR 4.1 Lite (vka_ndsr_fsr4.inc): the game's depth, motion vectors and jitter, the NPU's network; GSR 2 when it cannot run
+        vka_img *z = o->tex[DLSS_DEPTH] ? vka_tex_get(o->tex[DLSS_DEPTH], g_cb) : NULL, *m = o->tex[DLSS_MOTION] ? vka_tex_get(o->tex[DLSS_MOTION], g_cb) : NULL;
+        if (vka_dlss_fsr4(o, s, sl, sfmt, sx, sy, iw, ih, d, dl, enc, dx, dy, ow, oh, z, m)) { vka_img_written(d); g_stat_ops++; return; }
+        mode = 3;
+    }
     if (mode >= 2 && vka_dlss_run(g_cb, o, mode, s, sl, sfmt, sx, sy, iw, ih, d, dl, enc, dx, dy, ow, oh)) { vka_img_written(d); g_stat_ops++; return; }
     if (in_srgb != enc) {   // the bilinear scale through the decoding view, encoded for an sRGB output: a blit would carry one texture's encoding into the other
         VkImageView v = (s->usage & VK_IMAGE_USAGE_SAMPLED_BIT) && s->samples == 1 && !s->f.kind ? vka_view(s, sfmt ? sfmt : s->f.view, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, sl, 1, 0, 1, NULL) : VK_NULL_HANDLE;

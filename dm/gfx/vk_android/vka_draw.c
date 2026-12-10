@@ -3683,6 +3683,7 @@ static int ndsr_fsr(int tin, int tout, vka_img *a, vka_img *b, VkFormat fb, int 
              packed ? "packed words (R32_UINT view)" : "floats"); }
     return 1;
 }
+#include "vka_ndsr_fsr4.inc"
 // agl's NDSR network by its interface (the upscaler networks of agl_ndsr.pck, agl_ndsr_vr.pck and agl_ndsr_vr_light.pck in every library seen: Donkey Kong Bananza 24,
 // Ocarina of Time 52, Mario Kart World 30, Splatoon Raiders 20): HMMA lowered in the module, one combined 2D texture (the input), one written 2D storage image (the output), one
 // read-only storage buffer (the weights) and the push bank (the rectangles); nothing else but the support buffer and driver segments. A purely spatial network: no history,
@@ -4029,8 +4030,8 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
       // overrides what the input is taken to hold, for every network replaced
       int net = known || ndsr_iface(sh[5]);
       if (net && mode != last) {   // a change of choice: logged once, the blit's line again
-        static const char *const name[] = {"the game's network", "a bilinear stretch", "FSR 1", "the nearest texel", "SGSR 1"};
-        VLOGQ(present, "NDSR upscaler: DM_VK_NDSR=%d (%s) from network %016llx's next dispatch on%s", mode, mode >= 0 && mode <= 4 ? name[mode] : "the game's network (unknown value)",
+        static const char *const name[] = {"the game's network", "a bilinear stretch", "FSR 1", "the nearest texel", "SGSR 1", "FSR 4.1 Lite"};
+        VLOGQ(present, "NDSR upscaler: DM_VK_NDSR=%d (%s) from network %016llx's next dispatch on%s", mode, mode >= 0 && mode <= 5 ? name[mode] : "the game's network (unknown value)",
              (unsigned long long)sh[5]->key, last < 0 ? "" : " (a live change)");
         last = mode; noted = 0;
       }
@@ -4052,10 +4053,10 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
                    && !unorm_pair && (known || fb == VK_FORMAT_B10G11R11_UFLOAT_PACK32);
         if (fits || unorm_spatial) atomic_store_explicit(&g_ndsr_fits, 1, memory_order_relaxed);
         if (!on) goto ndsr_net;   // DM_VK_NDSR=0: the network itself
-        if ((mode == 1 || mode == 3 || mode == 4) && unorm_spatial) {
+        if ((mode == 1 || mode == 3 || mode >= 4) && unorm_spatial) {   // (mode 5, FSR 4.1 Lite, has no RGB10A2 pass: SGSR 1)
           if (!vka_ndsr_sgsr_unorm_geometry(a, b, sq)) {
               VRED_ONCE("NDSR SGSR: RGB10A2 requires a single-level 2D upscale without a transfer override: the network runs");
-          } else if (ndsr_sgsr(tin, tout, a, b, fb, 0, mode)) {
+          } else if (ndsr_sgsr(tin, tout, a, b, fb, 0, mode > 4 ? 4 : mode)) {
               crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return;
           }
           goto ndsr_net;
@@ -4069,7 +4070,8 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
                 && (fb.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT);
           if (!fmt_ok) VRED("NDSR blit: format %d -> %d cannot be blitted with a linear filter on this device: FSR or the network (DM_VK_NDSR)", a->f.vk, b->f.vk);
         }
-        if (fits && mode == 4 && (ndsr_sgsr(tin, tout, a, b, fb, sq, 0) || ndsr_fsr(tin, tout, a, b, fb, sq, 0))) { crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return; }   // SGSR 1, else FSR 1
+        if (fits && mode == 5 && ndsr_fsr4(tin, tout, a, b, fb, sq)) { crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return; }   // FSR 4.1 Lite (DM_VK_NDSR=5); where it is not done, SGSR 1
+        if (fits && mode >= 4 && (ndsr_sgsr(tin, tout, a, b, fb, sq, 0) || ndsr_fsr(tin, tout, a, b, fb, sq, 0))) { crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return; }   // SGSR 1, else FSR 1
         // FSR 1, or for sqrt(colour) every mode (a blit cannot square), as compute passes; then the blit; else the network
         if (fits && (mode == 2 || sq) && ndsr_fsr(tin, tout, a, b, fb, sq, mode == 2 ? 0 : mode == 3 ? 2 : 1)) { crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return; }
         if (fits && !sq && fmt_ok > 0 && a->f.vk == fa && b->f.vk == fb &&   // (a blit copies the images' own formats: only where they are the textures')

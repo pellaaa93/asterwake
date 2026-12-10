@@ -348,6 +348,9 @@ android {
     externalNativeBuild {
         cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' }
     }
+    // -PnxFsr4Jni=<dir>: native libraries of the FSR 4.1 Lite NPU mode (Qualcomm's QNN HTP runtime, which cannot be redistributed with the source: libQnn*.so under <dir>/arm64-v8a)
+    def nxFsr4Jni = providers.gradleProperty('nxFsr4Jni').getOrNull()
+    if (nxFsr4Jni) sourceSets.main.jniLibs.srcDir(nxFsr4Jni)
     packaging {
         jniLibs { useLegacyPackaging false }   // stored uncompressed and 16 KB-aligned in the APK, mapped in place
     }

@@ -25,6 +25,8 @@
         android:supportsRtl="true"
         android:localeConfig="@xml/locales_config"
         android:hasFragileUserData="true">
+        <!-- FSR 4.1 Lite on the NPU: Qualcomm's FastRPC library (a vendor public library) that the QNN stub loads; an app of Android 12+ sees it only when it says so -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
         <activity
             android:name=".MainActivity"
             android:theme="@style/Theme.Banana"
