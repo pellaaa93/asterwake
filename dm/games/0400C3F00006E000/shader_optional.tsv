@@ -7,3 +7,6 @@
 87e0056c0f8ce35d	1.8.0 (BAHS@0x91ef8)
 25e5639961cac5cf	1.9.0 (BAHS@0x91c20)
 5bcd52a818b7e6af	1.9.0 (BAHS@0x91ef8)
+# The two keys below are in a 1.9.0 dump that carries the whole game as version 0 (one .nup, 206,332 RomFS files, 11,609 shaders: the Odin 3 Portal test, 2026-12-11) and not in the standalone 1.9.0 update's split that this map's other rows came from.
+078997bf631992c5	1.9.0 as version 0 only (DrivePassShaderDefault.sharcb in Drive.Nin_Ounce_NVN2.release.sarc.zs, BAHS@0xa1de4)
+9b3f57f8a4011005	1.9.0 as version 0 only (agl_common.sharcb in agl_resource.Nin_Ounce_NVN2.release.sarc, BAHS@0x48db4)
