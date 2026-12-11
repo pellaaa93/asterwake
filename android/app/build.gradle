@@ -351,6 +351,10 @@ android {
     // -PnxFsr4Jni=<dir>: native libraries of the FSR 4.1 Lite NPU mode (Qualcomm's QNN HTP runtime, which cannot be redistributed with the source: libQnn*.so under <dir>/arm64-v8a)
     def nxFsr4Jni = providers.gradleProperty('nxFsr4Jni').getOrNull()
     if (nxFsr4Jni) sourceSets.main.jniLibs.srcDir(nxFsr4Jni)
+    // -PnxFsr4Files=<dir>: the FSR 4.1 Lite files the host reads from files/fsr4 (the pipeline's SPIR-V, the weights and Qualcomm's DSP skeleton): <dir>/fsr4/adsp/libQnnHtpV79Skel.so and
+    // <dir>/fsr4/fsr412_lite/*, put into the APK's assets; the app unpacks them on a game's start (Fsr4Payload). Without it the mode needs those files put there by hand
+    def nxFsr4Files = providers.gradleProperty('nxFsr4Files').getOrNull()
+    if (nxFsr4Files) sourceSets.main.assets.srcDir(nxFsr4Files)
     packaging {
         jniLibs { useLegacyPackaging false }   // stored uncompressed and 16 KB-aligned in the APK, mapped in place
     }

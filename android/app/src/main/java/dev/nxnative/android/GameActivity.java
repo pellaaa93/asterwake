@@ -711,6 +711,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         } else if (cap >= 0) env.add("DM_FPS_TARGET=" + cap);
         if (Prefs.frameSkip(id) && !Prefs.decouple(this, id)) env.add("DM_FPS_DECOUPLE=0");   // Full game speed at low frame rates off for a frame-skip game (the in-game panel changes it live); its presentation stays the game's interval
         if (Prefs.steps(id) && Prefs.hold60(this, id)) env.add("DM_FPS_HOLD60=1");   // Hold 60 fps: one step a frame at the cap of 60 (the in-game panel changes it live)
+        Fsr4Payload.ensure(this);   // FSR 4.1 Lite's files from the APK's assets into files/fsr4 (once for each installed version; a build without them does nothing)
         env.add("ADSP_LIBRARY_PATH=" + new File(getFilesDir(), "fsr4/adsp").getPath() + ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp");   // FSR 4.1 Lite on the NPU: FastRPC reads this when the process starts, so the Hexagon skeleton in files/fsr4/adsp is found (the vendor folders stay)
         String gpuNote = GpuDriver.env(this, id, env);   // the game's GPU driver, else the main screen's (DM_VK_DRIVER)
         String ts = Prefs.gpuTs(this, id);   // Game settings › GPU timing; unset: the profile's gpu_timestamps (a DM_NVN_GPU_TS line of env.txt or the game's own lines comes later and wins)

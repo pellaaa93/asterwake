@@ -1,9 +1,27 @@
-# Fork notes: Odin 3 / Adreno 830 work on top of Banana Native
+# Fork notes: FSR 4.1 Lite on the NPU, Odin 3 / Adreno 830
 
-This branch is Banana Native (`android` branch) plus three pieces of work done on an AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, Turnip "Rutabaga"). They are separate in the history, so any of them can be taken alone.
+This branch is [Asterwake](https://github.com/Link-248/asterwake) 1.0.13 (`main` at `89c5ba9e`) plus the work below, done on an AYN Odin 3 Portal (Snapdragon 8 Elite, Adreno 830) with the Turnip driver "AK Turnip 1.20 GS Rutabaga". The pieces are separate commits, so any of them can be taken alone. Nothing of Asterwake's own shader handling, packing or game profiles was changed, except the Mario Kart World profile that the third item extends.
 
-1. **Mesh draws through compute: two logical workgroups in each 64-lane wave** (`vka_memu_cs_pack`, `DM_VK_MEMU_PACK`, default on). Ocarina of Time's Kokiri Forest: GPU frame about 52 to 48.5 ms, 18 to 19 fps; reference entry in `docs/reference/rendering.md`.
-2. **FSR 4.1 Lite on the phone's NPU** (`dm/gfx/vk_android/fsr4npu`, `vka_ndsr_fsr4.inc`, `DM_VK_NDSR=5`, in the launcher's Upscaler). The code is from Winlator-NeuralScale / GameNative (GPL-3.0-or-later, licence in the folder). It needs Qualcomm's QNN HTP runtime (`libQnn*.so`), which is **not** in this repository and cannot be redistributed: put the files under `<dir>/arm64-v8a` and build with `-PnxFsr4Jni=<dir>`. Without them the mode is unavailable and the other upscalers work as before.
-3. **Launcher and build changes** that go with it (strings in every language, `build.gradle`, manifest).
+1. **FSR 4.1 Lite on the phone's NPU** as an upscaler mode (`DM_VK_NDSR=5`, also `DM_VK_DLSS=5`; "FSR 4.1 Lite" in the launcher's Upscaler list and an overlay line). AMD's FSR 4.1.2 Lite INT8 network runs on the Hexagon NPU through Qualcomm's QNN HTP runtime, with the GPU doing the passes around it. The code in `dm/gfx/vk_android/fsr4npu` comes from Winlator-NeuralScale / GameNative (GPL-3.0-or-later, licence in the folder, the same licence as this repository). Until the NPU graph is compiled, and wherever it cannot run, the game keeps the upscaler it had (GSR 2 or SGSR 1).
+2. **The files FSR 4.1 Lite needs at run time ship inside the APK** (`Fsr4Payload.java`): the pipeline's SPIR-V, the network's weights and Qualcomm's DSP skeleton (`libQnnHtpV79Skel.so`) are assets that the app unpacks into `files/fsr4` when a game starts, once for each installed version. Without them the mode logs `files missing, SGSR 1 instead`.
+3. **Mario Kart World 1.9.0** (`2b9cc804` of Banana Native, by Wick3dPhant0m, cherry-picked): build id, patches, shader map and pipeline pairs of the game's profile, and `mkw_wide.c`.
+4. **Ocarina of Time: "Skip occlusion counts" (`DM_VK_OCCLUSION=0`) lost the device on this phone** unless the GPU breadcrumbs are on (`DM_VK_CRUMBS`, `vka_exec.c`). With that option on the GPU hung 16-18 s into play in 4 runs of 4. With the breadcrumbs at level 2 it did not in any run (several sessions, one of about 10 minutes); at level 1 one session of 70 s held and another lost the device after 32 s. `DM_VK_OCCLUSION=0` now turns level 2 on when `DM_VK_CRUMBS` is not set (`DM_VK_CRUMBS=0` turns it off, `1` is the parts only). This hides the problem and does not explain it: the commit message has the evidence and the open question. The skip is what gives most of the speed-up below.
 
-Building the 17-title APK: `-PnxGames=<comma separated title IDs>` (see `android/README.md`), plus `-PnxFsr4Jni=<dir>` for the NPU mode. Test results are in the commit messages. Checked on one phone, on the Turnip driver only, with Zelda: Ocarina of Time (FSR 4.1, packing) and Donkey Kong Bananza / Fast Fusion (FSR 4.1 only, briefly); not on the system driver, not on macOS.
+## What it needs
+
+- **The NPU must be enabled** on the Odin 3 Portal, with [Odin3Portal-Tools](https://github.com/The412Banner/Odin3Portal-Tools). The mode was not tried without it.
+- **GPU driver: AK Turnip 1.20 GS Rutabaga** ([release](https://github.com/aydar-kamaltdinov/mesa-unified/releases/tag/ak-turnip-1.20-gs-rutabaga)). Not tried with the system driver or other Turnip builds. (Asterwake's profile recommends the system driver for Ocarina of Time on a Qualcomm driver 0x80320000 or newer: pick Rutabaga for the game in Game settings, or the system driver's pipeline compiles run the process out of memory maps while preparing.)
+- Only this phone was used. Other SoCs need their own QNN libraries and DSP skeleton.
+
+## Building
+
+Asterwake's own build, plus two directories that are **not** in this repository because they hold Qualcomm's files:
+
+- `-PnxFsr4Jni=<dir>`: the QNN HTP runtime, `libQnn*.so` under `<dir>/arm64-v8a`.
+- `-PnxFsr4Files=<dir>`: the run-time files, as `<dir>/fsr4/adsp/libQnnHtpV79Skel.so` and `<dir>/fsr4/fsr412_lite/*` (from the `fsr4` assets of Winlator-NeuralScale; `0000.spv` and `0010.spv` differ from theirs in three lines each: the `ComputeDerivativeGroupLinearKHR` capability, the `SPV_KHR_compute_shader_derivatives` extension and the execution mode are removed, because this driver does not offer the extension and the subgroup's quads do the same).
+
+For example, a test build that installs beside the official app: `-PnxApp=aw -PnxLabel=Asterwake -PnxGames=<title IDs> -PnxFsr4Jni=<dir> -PnxFsr4Files=<dir>` (package `dev.nxnative.android.aw`).
+
+## What was run
+
+Ocarina of Time on the Odin 3 Portal, Resolution "Balanced" (1920x1080 window, 3D at 1280x720), Upscaler FSR 4.1 Lite, Hold 60 fps on, driver Rutabaga: see the release notes for the figures. Donkey Kong Bananza, Fast Fusion and Mario Kart World 1.9.0 were not run on this Asterwake build (the FSR 4.1 Lite code was run on them in the Banana Native version of this work).
