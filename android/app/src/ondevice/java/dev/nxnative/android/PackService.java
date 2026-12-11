@@ -892,6 +892,7 @@ public final class PackService extends Service {
         String[] argv;
         List<String> selected = null;
         String keysFrom = ShaderLibs.SELECTED;   // where the shaders step's key list comes from, for its log line
+        boolean lacksOptional = false;   // the dump lacks shaders its profile names in shader_optional.tsv (below): see DMSH_VK_REQUIRE_ALL
         String otherVersionsNote = null;   // the line for a dump that lacks only other listed versions' shaders (ShaderLibs.otherVersionsLine), for the step's log
         // The tools' arguments: the in-process forms (pack_android.py --in-process: the rewriter in the same Python; shader_split.py with J=1 below: no process pool;
         // vk_android_build.py with the translator and the validator as libraries, XLATE / SPIRV_VAL below; the app's process must not fork, ONDEVICE.md "No subprocesses").
@@ -936,6 +937,7 @@ public final class PackService extends Service {
                 if (absent != null) {
                     if (selected == null) selected = new java.util.ArrayList<>(new java.util.TreeSet<>(ShaderLibs.mapKeys(new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv"))));
                     selected.removeAll(absent);
+                    lacksOptional = !absent.isEmpty();
                     keysFrom = "shader_map.tsv without " + absent.size() + " of " + ShaderLibs.OPTIONAL;
                     File prof = new File(PackNative.repo(), "dm/games/" + j.titleId());
                     java.util.Set<String> theirs = ShaderLibs.otherVersionKeys(prof, j.version());
@@ -1048,7 +1050,10 @@ public final class PackService extends Service {
         PackEngine.setenv("XLATE", "libdmsh_xlate.so");
         PackEngine.setenv("SPIRV_VAL", "libSPIRV-Tools-shared.so");
         // a library without every shader is a failed step, never a finished one; with Try anyway (the player's choice, warned that parts may not show) it is written
-        PackEngine.setenv("DMSH_VK_REQUIRE_ALL", j.tryAnyway() ? "0" : "1");
+        // A dump that lacks optional shaders (shader_optional.tsv) is still a whole build of its game, but the pairs tables of the profile may name them (Mario Kart World's
+        // pso_pairs.tsv pairs a vertex shader of 1.8.0 with two pixel shaders that 1.9.0 replaced), and vk_android_build.py adds a key list's paired pixel shaders back: with
+        // REQUIRE_ALL=1 it stops on those, with 0 it leaves them out and says so in one [RED] line (the same as Try anyway, without the warning on the card).
+        PackEngine.setenv("DMSH_VK_REQUIRE_ALL", j.tryAnyway() || lacksOptional ? "0" : "1");
         // worker interpreters (sub-interpreters of this process, each with its own GIL: the Python half no longer runs on one core): Settings › Shader workers, 7 by default
         // (Prefs.shaderWorkers; android/SHADERS.md#build); the library is the same for any count. J above is then the threads of all the workers together
         int shaderWorkers = PackPolicy.workers(Prefs.shaderWorkers(this), thermal);
@@ -1519,7 +1524,7 @@ public final class PackService extends Service {
                     changed = true;
                 } else if (stop.line(line)) {
                     long[] miss = PrepareText.missingShaders(line);   // Try anyway: shaders this game version lacks, said once the game is ready (Ondevice.addGame)
-                    if (miss != null) { j.shadersMissing(miss[0], miss[1]); changed = true; }
+                    if (miss != null && j.tryAnyway()) { j.shadersMissing(miss[0], miss[1]); changed = true; }   // not for an optional shader the profile names: that is no warning
                 }
             }
             partial.delete(0, start);
