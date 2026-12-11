@@ -925,9 +925,11 @@ int vka_crumbs_level(void) {
     if (g_crumb_lv < 0) {
         const char *e = getenv("DM_VK_CRUMBS"); int lv = e && *e ? atoi(e) : 0;
         // DM_VK_OCCLUSION=0 (samples-passed reports not counted): Ocarina of Time on an Adreno 830 (AK Turnip 1.20 GS Rutabaga) lost the device 16-18 s into play in 4 of 4 runs
-        // with it, and in none with the breadcrumbs on at level 1 or 2. The fill and its barriers at each part's start and end make the GPU drain there, as the counted queries'
-        // ends did before; so the skip turns level 1 on by itself unless DM_VK_CRUMBS says otherwise (DM_VK_CRUMBS=0 off). Cause open: docs/reference/rendering.md "A GPU hang or lost device in warm play"
-        if (!(e && *e) && !VKA_ENV("DM_VK_OCCLUSION", 1)) lv = 1;
+        // with it. With the breadcrumbs on at level 2 it did not in any run (several sessions, one of about 10 minutes); at level 1 it did in one run of two (a session of 70 s
+        // held, another lost the device after 32 s). The fills and their barriers at each part's start and end, at each dispatch and at each pass's end make the GPU drain there, as
+        // the counted queries' ends did before; so the skip turns level 2 on by itself unless DM_VK_CRUMBS says otherwise (DM_VK_CRUMBS=0 off, 1 the parts only).
+        // Cause open: docs/reference/rendering.md "A GPU hang or lost device in warm play"
+        if (!(e && *e) && !VKA_ENV("DM_VK_OCCLUSION", 1)) lv = 2;
         if (lv > 0 && !vka_static(CRUMB_N * 4, 4, &g_crumb_buf)) lv = 0;
         if (lv > 0) { memset(g_crumb_buf.ptr, 0, CRUMB_N * 4); VLOG("GPU breadcrumbs: level %d (%s; %s)", lv, lv >= 2 ? "each part, dispatch and render pass" : "each part of a submission", e && *e ? "DM_VK_CRUMBS" : "on by DM_VK_OCCLUSION=0"); }
         g_crumb_lv = lv;
