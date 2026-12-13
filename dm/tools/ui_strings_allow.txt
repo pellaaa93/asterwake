@@ -113,7 +113,7 @@ ondevice/java/dev/nxnative/android/PackService.java	 pause: ending the process (
 ondevice/java/dev/nxnative/android/PackService.java	the tool did not stop within 20 s of the 
 ondevice/java/dev/nxnative/android/PackService.java	 % and not charging
 ondevice/java/dev/nxnative/android/PackService.java	going on after the 
-ondevice/java/dev/nxnative/android/PackService.java	the job's shaders are from another app version: translating them again
+ondevice/java/dev/nxnative/android/PackService.java	checking the previous version’s shaders for reuse
 ondevice/java/dev/nxnative/android/PackService.java	before it goes on
 ondevice/java/dev/nxnative/android/PackService.java	 times before it finished (most likely for memory); 
 ondevice/java/dev/nxnative/android/PackService.java	stopping: the step was ended by Android 

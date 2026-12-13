@@ -131,7 +131,7 @@ __attribute__((visibility("default"))) void nxhost_skip_status(char *buf, size_t
 void mtl_set_frame(uint64_t f) {
     g_frame = f; vka_ctl_frame(f);
     { if (atomic_load_explicit(&vka_synclog_n, memory_order_relaxed) > 0) VLOG("sync frame %llu begins at %.2f ms", (unsigned long long)f, (now_ns() % 1000000000000ull) / 1e6); }
-    skipwarn_frame(f);
+    skipwarn_frame(f); vka_tex_diag_frame();
     static uint64_t f0, d0, rp0, b0, ub0, s0, r0, o0, pc0, ch0;
     int on = VKA_ENV("DM_VK_STATS", 1) != 0;
     if (on && f - f0 >= 300) {
@@ -231,7 +231,10 @@ static int oq_on(void) {
     if (vka_hung()) return 0;
     if (g_oq >= 0) return g_oq;
     g_oq = 0;
-    if (!VKA_ENV("DM_VK_OCCLUSION", 1)) { VLOG("occlusion queries: off (DM_VK_OCCLUSION=0): every samples-passed report writes 1"); return 0; }
+    // Turnip on an Adreno 8xx hangs the GPU without the queries: Ocarina of Time, 16 to 18 s into play, 4 of 4 runs on an 830 (issue 28, cause not found)
+    if (!VKA_ENV("DM_VK_OCCLUSION", 1) && vka_ok() && V.driver_id == VK_DRIVER_ID_MESA_TURNIP && V.props.deviceID >> 24 == 0x44)
+        VLOG("occlusion queries: DM_VK_OCCLUSION=0 not taken on Turnip with an Adreno 8xx (its GPU hangs without them): counted");
+    else if (!VKA_ENV("DM_VK_OCCLUSION", 1)) { VLOG("occlusion queries: off (DM_VK_OCCLUSION=0): every samples-passed report writes 1"); return 0; }
     if (!vka_ok()) { VRED("occlusion queries: no device: every samples-passed report writes 1"); return 0; }
     VkPhysicalDeviceVulkan12Features f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
     VkPhysicalDeviceFeatures2 f2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12};
@@ -252,6 +255,7 @@ static void oq_rec(uint32_t q, uint32_t end) {
     else vk.vkCmdBeginQuery(g_cb, OQ.pool, q, OQ.precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
 }
 static void oq_close(void) { if (g_oq_open) { g_oq_open = 0; oq_rec((uint32_t)((g_oq_head - 1) % OQ_N), 1); vka_draw_run_break(); } }   // (an instanced run is not extended past the query)
+int vka_oq_counting(void) { return g_oq_count; }
 void vka_oq_pass_end(void) { oq_close(); }   // vka_draw.c: the pass ends, or a clear is recorded inside it
 void vka_oq_draw(void) {   // vka_draw.c: a draw about to be recorded in the open pass; while counting, the pass's first draw (or the first after a report or a clear) begins a query
     if (!g_oq_count || g_oq_open || !g_cb) return;
@@ -326,6 +330,9 @@ static void oq_stats(char *b, size_t n, double frames) {   // every 300 frames w
                       OQ.precise ? "precise" : "not precise", (g_oqs_reset - r0) / frames, (g_oqs_rep - p0) / frames, (g_oqs_const - c0) / frames, (ze - z0) / frames, (g_oqs_q - q0) / frames,
                       (g_oqs_full - f0 + g_oqs_skip - s0) / frames, (g_oqs_full - f0) / frames, (g_oqs_skip - s0) / frames, (un - u0) / frames, (unsigned long long)g_oqs_fly, OQ_N);
     }
+    static uint64_t dd0; uint64_t dd = vka_dead_draws(); size_t at = strlen(b);
+    if (frames > 0 && dd != dd0 && at < n) snprintf(b + at, n - at, "%s%.1f draws a frame that change nothing not drawn", at ? "; " : "", (dd - dd0) / frames);
+    dd0 = dd;
     r0 = g_oqs_reset; p0 = g_oqs_rep; c0 = g_oqs_const; q0 = g_oqs_q; f0 = g_oqs_full; s0 = g_oqs_skip; u0 = un; z0 = ze; g_oqs_fly = 0;
 }
 // ---------- Render conditions on the GPU (DM_VK_RC_GPU, live; default 0, on for Ocarina of Time on the Thor) ----------
@@ -1157,7 +1164,7 @@ int mtl_wait_acq(uint64_t fence, uint64_t timeout_ns) { return vka_wait_done(fen
 void mtl_finish(void) { vka_wait_done(vka_fence_last(), UINT64_MAX); }
 void mtl_present_flush(void);
 void vka_pso_pause(int on);
-void mtl_drain(void) { vka_pso_pause(1); vka_pso_save(1); mtl_present_flush(); mtl_finish(); if (vka_ok()) vka_queue_idle(); }
+void mtl_drain(void) { vka_sup_report(); vka_pso_pause(1); vka_pso_save(1); mtl_present_flush(); mtl_finish(); if (vka_ok()) vka_queue_idle(); }
 
 // ---------- Buffers ----------
 static void buf_copy(uint64_t src, uint64_t dst, uint64_t n) {
@@ -1232,6 +1239,7 @@ static int scissored(const vka_img *im, uint32_t lv, VkRect2D *rc) {   // 1 = th
     *rc = (VkRect2D){{0, 0}, {w, h}};
     if (!S.has_sc) return 0;
     int64_t x0 = S.sc.x > 0 ? S.sc.x : 0, y0 = S.sc.y > 0 ? S.sc.y : 0, x1 = (int64_t)S.sc.x + S.sc.w, y1 = (int64_t)S.sc.y + S.sc.h;
+    if (im->half) { x0 /= 2; y0 /= 2; x1 = (x1 + 1) / 2; y1 = (y1 + 1) / 2; }
     if (x1 > w) x1 = w; if (y1 > h) y1 = h;
     if (x1 <= x0 || y1 <= y0) { rc->extent = (VkExtent2D){0, 0}; return 1; }
     *rc = (VkRect2D){{(int32_t)x0, (int32_t)y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}};
@@ -1323,6 +1331,10 @@ static void color_masked(vka_img *im, VkFormat fmt, int kind, uint32_t lv, uint3
     }
     vka_dyn_invalidate();   // its pipeline's static state replaced the draws' dynamic state
 }
+// DM_VK_SUP_DIAG: a clear of one view need not clear all the image whose guest range the prune sees.
+static int sup_clear(const vka_img *im, uint32_t lv, uint32_t l0, uint32_t nl, int whole) {
+    return whole && !lv && im->levels == 1 && !l0 && nl == vka_img_slices(im, lv) ? VKA_SUP_CLEAR : VKA_SUP_PART;
+}
 static void clear_color(const p_clear_color *c) {
     vka_rp_prep_clear(&S.rt, S.has_rt);
     if (S.rc_skip) return;
@@ -1343,10 +1355,10 @@ static void clear_color(const p_clear_color *c) {
     if ((c->mask & 0xf) != 0xf) {   // some channels only: a draw outside the pass (the sRGB view encodes the linear colour)
         vka_rp_end();
         color_masked(im, f.vk, f.kind, lv, l0, nl, rc, c->mask & 0xf, &pc.out.color);
-        vka_img_written(im); g_stat_ops++; vka_barrier(g_cb);
+        vka_img_written(im, VKA_SUP_PART); g_stat_ops++; vka_barrier(g_cb);
         return;
     }
-    vka_img_written(im); g_stat_ops++;
+    vka_img_written(im, sup_clear(im, lv, l0, nl, !part)); g_stat_ops++;
     int inpass = clear_in_pass(&pc); if (!inpass) vka_clear_outside(&pc);
     if (g_rcl > 0 && im->d.target == NVN_TEXTURE_TARGET_3D) { g_rcl--; VLOG("rc 3d clear: frame %llu serial %llu %ux%ux%u fmt %#x level %u slices %u+%u of %u, %s, %s, rgba %g %g %g %g", (unsigned long long)g_frame, (unsigned long long)im->serial,
         im->w, im->h, vka_img_slices(im, 0), t->d.format, lv, l0, nl, vka_img_slices(im, lv), part ? "scissored" : "whole", inpass ? "in the pass" : "outside", c->rgba[0], c->rgba[1], c->rgba[2], c->rgba[3]); }   // DM_VK_RC_LOG
@@ -1423,11 +1435,11 @@ static void clear_ds(const p_clear_ds *c) {
     if (!rc.extent.width) return;
     VkClearValue val = {.depthStencil = {c->depth, (uint32_t)c->stencil & 0xff}};
     vka_pclear pc = {-1, im, im->f.vk, asp, lv, l0, nl, rc, !part, val, val};
-    if (!masked && asp && clear_in_pass(&pc)) { vka_img_written(im); g_stat_ops++; return; }
+    if (!masked && asp && clear_in_pass(&pc)) { vka_img_written(im, sup_clear(im, lv, l0, nl, !part && asp == im->aspect)); g_stat_ops++; return; }
     vka_rp_end();
-    if (masked) { stencil_masked(im, lv, l0, nl, rc, sm, (uint32_t)c->stencil & 0xff); vka_img_written(im); g_stat_ops++; vka_barrier(g_cb); if (!asp) return; }
+    if (masked) { stencil_masked(im, lv, l0, nl, rc, sm, (uint32_t)c->stencil & 0xff); vka_img_written(im, VKA_SUP_PART); g_stat_ops++; vka_barrier(g_cb); if (!asp) return; }
     vka_clear_outside(&pc);
-    vka_img_written(im); g_stat_ops++;
+    vka_img_written(im, sup_clear(im, lv, l0, nl, !part && asp == im->aspect)); g_stat_ops++;
 }
 static void clear_tex(const p_clear_tex *c) {
     if (S.rc_skip || !c->tex) return;
@@ -1451,7 +1463,7 @@ static void clear_tex(const p_clear_tex *c) {
         if (!c->is_uint) lin = color_value(&fl, c->c.f);
         vka_rp_end();
         color_masked(im, f.vk, f.kind, lv, l0, nl, (VkRect2D){{(int32_t)x0, (int32_t)y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}}, c->mask & 0xf, &lin);
-        vka_img_written(im); g_stat_ops++; vka_barrier(g_cb);
+        vka_img_written(im, VKA_SUP_PART); g_stat_ops++; vka_barrier(g_cb);
         return;
     }
     if (c->r.xoffset == 0 && c->r.yoffset == 0 && (uint32_t)c->r.width >= w && (uint32_t)c->r.height >= h && f.vk == im->f.vk && (!is3d || (!l0 && nl == all))) {
@@ -1460,7 +1472,7 @@ static void clear_tex(const p_clear_tex *c) {
     } else clear_rect(im, f.vk, VK_IMAGE_ASPECT_COLOR_BIT, lv, l0, nl, (VkRect2D){{c->r.xoffset, c->r.yoffset}, {(uint32_t)c->r.width, (uint32_t)c->r.height}}, &val);
     if (g_rcl > 0 && is3d) { g_rcl--; VLOG("rc 3d cleartexture: frame %llu serial %llu %ux%ux%u fmt %#x level %u slices %u+%u of %u, rect %d,%d %dx%d, %s, value %08x %08x %08x %08x", (unsigned long long)g_frame, (unsigned long long)im->serial,
         im->w, im->h, vka_img_slices(im, 0), c->tex->d.format, lv, l0, nl, all, c->r.xoffset, c->r.yoffset, c->r.width, c->r.height, f.vk == im->f.vk ? "own format" : "view format", val.color.uint32[0], val.color.uint32[1], val.color.uint32[2], val.color.uint32[3]); }   // DM_VK_RC_LOG
-    vka_img_written(im); g_stat_ops++;
+    vka_img_written(im, sup_clear(im, lv, l0, nl, !c->r.xoffset && !c->r.yoffset && (uint32_t)c->r.width >= w && (uint32_t)c->r.height >= h)); g_stat_ops++;
     vka_barrier(g_cb);
 }
 
@@ -1524,6 +1536,7 @@ static void copy_bt(const p_copy_b2t *c, int to_tex) {
     if (!c->tex) return;
     vka_img *im = vka_tex_get(c->tex, g_cb);
     if (!im) return;
+    if (im->half) { VRED_ONCE("copy of a half-size shadow map (serial %llu): left out", (unsigned long long)im->serial); return; }
     if (to_tex) vka_tex_own(im, g_cb);
     VkImageAspectFlags asp = copy_aspect(im, to_tex ? "buffer → texture copy" : "texture → buffer copy", to_tex); if (!asp) return;
     int dsm = asp == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT);   // DEPTH24_STENCIL8 → buffer: the depth aspect here, then its stencil merged (ds_merge)
@@ -1567,11 +1580,12 @@ static void copy_bt(const p_copy_b2t *c, int to_tex) {
         rg[n++] = (VkBufferImageCopy){(bounce ? s.off : o) + (is3d ? 0 : z * img), (uint32_t)(row / f->bpb * f->bw), (uint32_t)(img / row * f->bh),
             {asp, lv, is3d ? 0 : l0 + (uint32_t)c->r.zoffset + (uint32_t)z, 1}, {c->r.xoffset, c->r.yoffset, is3d ? c->r.zoffset : 0}, {(uint32_t)c->r.width, (uint32_t)c->r.height, is3d ? (uint32_t)nz : 1}};
     if (to_tex) {
-        vk.vkCmdCopyBufferToImage(g_cb, bounce ? s.buf : b, im->img, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)n, rg); vka_img_written(im);
+        vk.vkCmdCopyBufferToImage(g_cb, bounce ? s.buf : b, im->img, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)n, rg); vka_img_written(im, VKA_SUP_COPY);
         im->block_wrote = 1; if (im->block_writer) vka_block_store(g_cb, im, lv, rg[0].imageSubresource.baseArrayLayer, (uint32_t)n,
                                               (VkRect2D){{c->r.xoffset, c->r.yoffset}, {c->r.width, c->r.height}});
     } else {
         vka_tex_gw_opaque(c->src, span);
+        vka_img_read(im);
         vk.vkCmdCopyImageToBuffer(g_cb, im->img, VK_IMAGE_LAYOUT_GENERAL, bounce ? s.buf : b, (uint32_t)n, rg);
         if (dsm) ds_merge(im, rg, n, bounce ? s.buf : b, bounce ? s.off : o, row, img);
         if (bounce) {
@@ -1722,6 +1736,7 @@ static void copy_t2t(const p_copy_t2t *c) {
     if (!c->src || !c->dst) return;
     vka_img *s = vka_tex_get(c->src, g_cb), *d = vka_tex_get(c->dst, g_cb);
     if (!s || !d) return;
+    if (s->half || d->half) { VRED_ONCE("copy of a half-size shadow map (serials %llu, %llu): left out", (unsigned long long)s->serial, (unsigned long long)d->serial); return; }
     vka_tex_own(d, g_cb);
     unsigned sl = c->has_sv && c->sv.set_levels ? c->sv.base_level : 0, dl = c->has_dv && c->dv.set_levels ? c->dv.base_level : 0;
     unsigned sz0 = c->has_sv && c->sv.set_layers ? c->sv.min_layer : 0, dz0 = c->has_dv && c->dv.set_layers ? c->dv.min_layer : 0;
@@ -1745,7 +1760,7 @@ static void copy_t2t(const p_copy_t2t *c) {
             stored = (VkRect2D){{r.dstOffset.x, r.dstOffset.y}, {r.extent.width, r.extent.height}};
         }
         if (sa == VK_IMAGE_ASPECT_COLOR_BIT) vk.vkCmdResolveImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
-        else VRED_ONCE("depth resolve is not on Vulkan yet");
+        else { VRED_ONCE("depth resolve is not on Vulkan yet"); return; }
         goto written;
     }
     int plain = c->sr.width == c->dr.width && c->sr.height == c->dr.height && !(c->flags & (NVN_COPY_FLAGS_MIRROR_X_BIT | NVN_COPY_FLAGS_MIRROR_Y_BIT | NVN_COPY_FLAGS_MIRROR_Z_BIT))
@@ -1797,7 +1812,7 @@ bit_copy:
         if (c->flags & NVN_COPY_FLAGS_MIRROR_Y_BIT) { t = y0; y0 = y1; y1 = t; }
         if (path == T2T_DEPTH_DRAW) {
             if (!t2t_depth_draw(s, d, ss, ds, x0, y0, x1, y1, (VkRect2D){{c->dr.xoffset, c->dr.yoffset}, {(uint32_t)c->dr.width, (uint32_t)c->dr.height}})) return;
-            vka_img_written(d); g_stat_ops++; vka_barrier(g_cb); return;
+            vka_img_read(s); vka_img_written(d, VKA_SUP_COPY); g_stat_ops++; vka_barrier(g_cb); return;
         }
         VkImageBlit r = {ss, {{x0, y0, 0}, {x1, y1, 1}}, ds, {{c->dr.xoffset, c->dr.yoffset, 0}, {c->dr.xoffset + c->dr.width, c->dr.yoffset + c->dr.height, 1}}};
         VkFormatProperties fp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, bs, &fp);
@@ -1837,7 +1852,8 @@ bit_copy:
         }
     }
 written:
-    vka_img_written(d);
+    vka_img_read(s);
+    vka_img_written(d, VKA_SUP_COPY);
     g_stat_ops++;
     d->block_wrote = 1; if (d->block_writer) vka_block_store(g_cb, d, dl, ds.baseArrayLayer, ds.layerCount, stored);
     vka_barrier(g_cb);
@@ -1892,19 +1908,21 @@ static void dlss_eval(const p_dlss *o) {
         f.c.src = ct; f.c.dst = ot; f.c.sr = (NVNcopyRegion){sx, sy, 0, iw, ih, 1}; f.c.dr = (NVNcopyRegion){dx, dy, 0, ow, oh, 1};
         f.depth = o->tex[DLSS_DEPTH]; f.motion = o->tex[DLSS_MOTION]; memcpy(f.jitter, o->jitter, sizeof f.jitter); memcpy(f.mv, o->mv, sizeof f.mv); f.reset = o->reset;
         vka_img *z = f.depth ? vka_tex_get(f.depth, g_cb) : NULL, *m = f.motion ? vka_tex_get(f.motion, g_cb) : NULL;
-        if (!o->base[DLSS_DEPTH][0] && !o->base[DLSS_DEPTH][1] && !o->base[DLSS_MOTION][0] && !o->base[DLSS_MOTION][1] && vka_dlss_fsr3(g_cb, s, sfmt, d, enc, z, m, &f)) { vka_img_written(d); g_stat_ops++; return; }
+        if (!o->base[DLSS_DEPTH][0] && !o->base[DLSS_DEPTH][1] && !o->base[DLSS_MOTION][0] && !o->base[DLSS_MOTION][1] && vka_dlss_fsr3(g_cb, s, sfmt, d, enc, z, m, &f)) {
+            vka_img_read(s); vka_img_read(z); vka_img_read(m); vka_img_written(d, VKA_SUP_COPY); g_stat_ops++; return;
+        }
         mode = 2;
     }
     if (mode == 5) {   // FSR 4.1 Lite (vka_ndsr_fsr4.inc): the game's depth, motion vectors and jitter, the NPU's network; GSR 2 when it cannot run
         vka_img *z = o->tex[DLSS_DEPTH] ? vka_tex_get(o->tex[DLSS_DEPTH], g_cb) : NULL, *m = o->tex[DLSS_MOTION] ? vka_tex_get(o->tex[DLSS_MOTION], g_cb) : NULL;
-        if (vka_dlss_fsr4(o, s, sl, sfmt, sx, sy, iw, ih, d, dl, enc, dx, dy, ow, oh, z, m)) { vka_img_written(d); g_stat_ops++; return; }
+        if (vka_dlss_fsr4(o, s, sl, sfmt, sx, sy, iw, ih, d, dl, enc, dx, dy, ow, oh, z, m)) { vka_img_read(s); if (z) vka_img_read(z); if (m) vka_img_read(m); vka_img_written(d, VKA_SUP_COPY); g_stat_ops++; return; }
         mode = 3;
     }
-    if (mode >= 2 && vka_dlss_run(g_cb, o, mode, s, sl, sfmt, sx, sy, iw, ih, d, dl, enc, dx, dy, ow, oh)) { vka_img_written(d); g_stat_ops++; return; }
+    if (mode >= 2 && vka_dlss_run(g_cb, o, mode, s, sl, sfmt, sx, sy, iw, ih, d, dl, enc, dx, dy, ow, oh)) { vka_img_read(s); vka_img_written(d, VKA_SUP_COPY); g_stat_ops++; return; }
     if (in_srgb != enc) {   // the bilinear scale through the decoding view, encoded for an sRGB output: a blit would carry one texture's encoding into the other
         VkImageView v = (s->usage & VK_IMAGE_USAGE_SAMPLED_BIT) && s->samples == 1 && !s->f.kind ? vka_view(s, sfmt ? sfmt : s->f.view, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, sl, 1, 0, 1, NULL) : VK_NULL_HANDLE;
         uint32_t tw = s->w >> sl ? s->w >> sl : 1, th = s->h >> sl ? s->h >> sl : 1;
-        if (vka_dlss_scale(g_cb, v, sx, sy, iw, ih, tw, th, d, dl, dx, dy, ow, oh, enc)) { vka_img_written(d); g_stat_ops++; return; }
+        if (vka_dlss_scale(g_cb, v, sx, sy, iw, ih, tw, th, d, dl, dx, dy, ow, oh, enc)) { vka_img_read(s); vka_img_written(d, VKA_SUP_COPY); g_stat_ops++; return; }
         VRED_ONCE("DLSS stand-in: input and output differ in sRGB (NVN formats %#x → %#x) and the encoding copy cannot run: a blit, whose picture is off in brightness", ct->d.format, ot->d.format);
     }
     if ((s->f.kind && s->f.kind < 3) || s->f.kind != d->f.kind || s->f.bw > 1 || s->samples > 1) {
@@ -1913,7 +1931,7 @@ static void dlss_eval(const p_dlss *o) {
     VkFormatProperties fp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, s->f.vk, &fp);
     VkFilter fl = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
     vk.vkCmdBlitImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r, fl);
-    vka_img_written(d); g_stat_ops++;
+    vka_img_read(s); vka_img_written(d, VKA_SUP_COPY); g_stat_ops++;
     vka_barrier(g_cb);
     n++;
     if (n == 1 || (!(n & (n - 1)) && n <= 4096))

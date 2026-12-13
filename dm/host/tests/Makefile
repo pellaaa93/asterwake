@@ -40,7 +40,6 @@ run: $(B)/t_oodle_stream $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_t
 	$(B)/t_oot_wide
 	$(B)/t_oot_shadow
 	$(B)/t_oot_foliage
-	$(B)/t_oot_fog
 	$(B)/t_dkb_wide
 	$(B)/t_mkw_wide
 	$(B)/t_mtf_glyph
@@ -125,6 +124,8 @@ run: $(B)/t_oodle_stream $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_t
 	$(B)/t_nvn_levelof
 	$(B)/t_android_pckeep
 	$(B)/t_android_reskeep
+	$(B)/t_android_deaddraw
+	$(B)/t_memload
 	$(B)/t_android_lateblend
 	$(B)/t_android_libsahead
 	$(B)/t_android_cachefile
@@ -549,7 +550,7 @@ $(B)/zstddeclib.o: ../../third_party/zstd/zstddeclib.c | $(B)
 $(B)/t_android_shlib: t_android_shlib.c $(VKA)/vka_shlib.c $(VKA)/vka_shlib.h $(VKA)/vka_bind.c $(VKA)/vka_bind.h $(VKA)/vka_abi_compat.h $(VKA)/vka_gml.h $(VKA)/vka_mixed_binding.h ../../gfx/nvn/dmsh_abi_vk.h ../../gfx/nvn/dmsh_abi.h ../../gfx/nvn/dmsh_chain_vk.h $(B)/zstddeclib.o | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_shlib.c $(VKA)/vka_shlib.c $(VKA)/vka_bind.c $(B)/zstddeclib.o
 # The image memory blocks' extent allocator (vka_extents.h, vka_imgmem.c)
-$(B)/t_android_imgmem: t_android_imgmem.c $(VKA)/vka_extents.h | $(B)
+$(B)/t_android_imgmem: t_android_imgmem.c $(VKA)/vka_extents.h $(VKA)/vka_imgspare.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_imgmem.c
 
 $(B)/t_android_hwm: t_android_hwm.c $(VKA)/vka_hwm.h | $(B)
@@ -559,7 +560,7 @@ $(B)/t_android_hwm: t_android_hwm.c $(VKA)/vka_hwm.h | $(B)
 $(B)/t_android_zshare: t_android_zshare.c $(VKA)/vka_zshare.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_zshare.c
 # The texture cache's limit and eviction order (vka_texlimit.h; vka_tex.c vka_tex_prune_locked)
-$(B)/t_android_texlimit: t_android_texlimit.c $(VKA)/vka_texlimit.h | $(B)
+$(B)/t_android_texlimit: t_android_texlimit.c $(VKA)/vka_texlimit.h $(VKA)/vka_texprobe.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_texlimit.c
 # The GPU timestamp tick measured against the host clock (vka_tstick.h; vka_exec.c tick_sample)
 $(B)/t_android_tstick: t_android_tstick.c $(VKA)/vka_tstick.h | $(B)
@@ -652,13 +653,20 @@ $(B)/t_android_pckeep: t_android_pckeep.c $(VKA)/vka_pckeep.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_pckeep.c
 # The resident keeper's walk: runs of missing pages, the budget, the cursor across regions that come and go (vka_reskeep.h; vka_mem.c "Resident keeper", DM_MEM_KEEP)
 run: $(B)/t_android_reskeep
-$(B)/t_android_reskeep: t_android_reskeep.c $(VKA)/vka_reskeep.h | $(B)
+$(B)/t_android_reskeep: t_android_reskeep.c $(VKA)/vka_reskeep.h $(VKA)/vka_fbcopy.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_reskeep.c
 # Which draws may come late while their pipeline is made in the background: blended into every target, no depth, stencil or memory write, no mesh (vka_lateblend.h;
 # vka_pso.c late_draw, DM_VK_PSO_ASYNC_BLEND)
 run: $(B)/t_android_lateblend
 $(B)/t_android_lateblend: t_android_lateblend.c $(VKA)/vka_lateblend.h $(VKA)/vka_gkey.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_lateblend.c
+# Draws that change nothing are not drawn (vka_deaddraw.h; vka_draw.c dead_draw, DM_VK_DEAD_DRAWS)
+run: $(B)/t_memload
+$(B)/t_memload: t_memload.c ../plat/plat_load.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -o $@ t_memload.c
+run: $(B)/t_android_deaddraw
+$(B)/t_android_deaddraw: t_android_deaddraw.c $(VKA)/vka_deaddraw.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_deaddraw.c
 # A program's shader libraries made ahead: the state guessed from earlier keys, the known programs (vka_libsahead.h; vka_pso.c la_main, DM_VK_PSO_LIBS_AHEAD)
 run: $(B)/t_android_libsahead
 $(B)/t_android_libsahead: t_android_libsahead.c $(VKA)/vka_predict.h $(VKA)/vka_pwlist.h $(VKA)/vka_libsahead.h $(VKA)/vka_gkey.h | $(B)
@@ -680,7 +688,7 @@ fileback: $(B)/t_android_fileback
 ifeq ($(shell uname -s),Linux)
 run: fileback
 endif
-$(B)/t_android_fileback: t_android_fileback.c $(VKA)/vka_fileback.h $(VKA)/vka_giveback.h | $(B)
+$(B)/t_android_fileback: t_android_fileback.c $(VKA)/vka_fileback.h $(VKA)/vka_fbcopy.h $(VKA)/vka_giveback.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fileback.c -lpthread
 # Fixed maps in the guest block merge with their neighbours again (plat_guestmap.h; hle_svc.c guest_release, vka_mem.c sw_mmap_fixed). Linux only (the kernel's merge rules,
 # counted in /proc/self/maps): make guestmap, in `run` on a Linux host
@@ -817,10 +825,6 @@ $(B)/t_oot_shadow: t_oot_shadow.c ../android/oot_shadow.c ../hle.h ../dm.h $(GAM
 run: $(B)/t_oot_foliage
 $(B)/t_oot_foliage: t_oot_foliage.c ../android/oot_foliage.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function -I.. $(GINC) -o $@ t_oot_foliage.c -lm -pthread
-
-run: $(B)/t_oot_fog
-$(B)/t_oot_fog: t_oot_fog.c ../android/oot_fog.c ../hle.h ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -g -Wno-unused-function -I.. $(GINC) -o $@ t_oot_fog.c -lm -pthread
 
 run: $(B)/t_dkb_wide
 $(B)/t_dkb_wide: t_dkb_wide.c ../android/dkb_wide.c ../android/wide_shape.h ../hle.h ../dm.h $(GAME_H) | $(B)

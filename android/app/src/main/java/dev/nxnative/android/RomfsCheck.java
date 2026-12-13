@@ -2,6 +2,7 @@ package dev.nxnative.android;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Locale;
@@ -150,7 +151,15 @@ final class RomfsCheck {
 
     /** A RomFS file's bytes (of a .nup: its first MiB at most, enough for the small files the checks read); IOException when the file is not there */
     private static byte[] bytes(String romfs, String path) throws IOException {
-        byte[] b;
+        return bytes(romfs, path, false);
+    }
+
+    /** Bounded prefix used to compare the original and NX versions of a profile's marker file. */
+    static byte[] prefix(String romfs, String path) throws IOException {
+        return bytes(romfs, path, true);
+    }
+
+    private static byte[] bytes(String romfs, String path, boolean prefix) throws IOException {
         Nup.Ref r = Nup.parse(romfs);
         if (r != null) {
             Nup nup = Nup.open(new File(r.path));
@@ -158,12 +167,15 @@ final class RomfsCheck {
             if (p == null) throw new IOException(romfs + ": no such package");
             Nup.Node x = nup.lookup(p, (r.sub.isEmpty() ? "romfs" : r.sub) + "/" + path);
             if (x == null || x.dir) throw new IOException(romfs + "/" + path + " is not there");
-            b = nup.read(x, 1 << 20);   // a text file's first lines; not a whole big file
-        } else {
-            File f = new File(romfs, path);
-            if (!f.isFile()) throw new IOException(f + " is not there");
-            b = Files.readAllBytes(f.toPath());
+            return nup.read(x, 1 << 20);   // a text file's first lines; not a whole big file
         }
-        return b;
+        File f = new File(romfs, path);
+        if (!f.isFile()) throw new IOException(f + " is not there");
+        if (!prefix) return Files.readAllBytes(f.toPath());
+        try (RandomAccessFile file = new RandomAccessFile(f, "r")) {
+            byte[] b = new byte[(int) Math.min(file.length(), 1 << 20)];
+            file.readFully(b);
+            return b;
+        }
     }
 }

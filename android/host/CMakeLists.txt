@@ -106,6 +106,61 @@ target_compile_options(vpx PRIVATE -O2 -w)
 add_library(zstddec STATIC ${TP}/zstd/zstddeclib.c)
 target_compile_options(zstddec PRIVATE -O2 -w -fvisibility=hidden)
 
+# The pinned, header-only NX reader is shared by the launcher picker and each game host.
+include(FetchContent)
+FetchContent_Declare(nxformat
+  URL "https://codeload.github.com/fab918/nxformat/tar.gz/5945353a297884108240dd496ad00462961942a4"
+  URL_HASH SHA256=b33b9b05d476bab9b215ea4b6bd8c726d7ddfe7d39e3248435c1f45589604b0b
+)
+FetchContent_GetProperties(nxformat)
+if(NOT nxformat_POPULATED)
+  FetchContent_Populate(nxformat)
+endif()
+add_library(nxarchive SHARED ${HOST}/nx_image.cpp)
+target_compile_features(nxarchive PRIVATE cxx_std_17)
+target_compile_definitions(nxarchive PRIVATE DM_NXFORMAT)
+target_compile_options(nxarchive PRIVATE -O2 -Wall -Wextra -fvisibility=hidden)
+target_include_directories(nxarchive PRIVATE ${nxformat_SOURCE_DIR}/reader ${TP}/zstd-zbic/lib)
+target_link_libraries(nxarchive PRIVATE zstddec)
+
+# The opt-in conversion worker and the reader use the same pinned source. Only the worker loads the Rust library.
+find_program(NX_CARGO cargo REQUIRED)
+find_package(Git REQUIRED)
+get_filename_component(nx_ndk_bin "${CMAKE_C_COMPILER}" DIRECTORY)
+string(REPLACE "android-" "" nx_api "${ANDROID_PLATFORM}")
+set(nx_cc "${nx_ndk_bin}/aarch64-linux-android${nx_api}-clang")
+if(CMAKE_HOST_WIN32)
+  string(APPEND nx_cc ".cmd")
+endif()
+set(nx_ffi "${nxformat_SOURCE_DIR}/ffi")
+set(nx_stage "${CMAKE_CURRENT_BINARY_DIR}/nxformat-src")
+set(nx_patch "${CMAKE_CURRENT_SOURCE_DIR}/nxformat-android.patch")
+set(nx_cargo_dir "${CMAKE_CURRENT_BINARY_DIR}/nxformat-cargo")
+set(nx_converter "${nx_cargo_dir}/aarch64-linux-android/release/libnxformat.so")
+file(GLOB_RECURSE nx_rust_src CONFIGURE_DEPENDS "${nx_ffi}/src/*.rs" "${nxformat_SOURCE_DIR}/packer/src/*.rs")
+add_custom_command(OUTPUT "${nx_converter}"
+  # Android gives an app search access to ancestors such as /data. Keep directory reads inside the staged tree.
+  COMMAND "${CMAKE_COMMAND}" -E copy_directory "${nx_ffi}" "${nx_stage}/ffi"
+  COMMAND "${CMAKE_COMMAND}" -E copy_directory "${nxformat_SOURCE_DIR}/packer" "${nx_stage}/packer"
+  COMMAND "${CMAKE_COMMAND}" -E chdir "${nx_stage}" "${GIT_EXECUTABLE}" apply --no-index "${nx_patch}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+    "CC_aarch64_linux_android=${nx_cc}" "AR_aarch64_linux_android=${CMAKE_AR}"
+    "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=${nx_cc}"
+    "CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
+    "${NX_CARGO}" build --release --locked --manifest-path "${nx_stage}/ffi/Cargo.toml"
+    --target aarch64-linux-android --target-dir "${nx_cargo_dir}"
+  DEPENDS "${nx_patch}" ${nx_rust_src} "${nx_ffi}/Cargo.lock" "${nx_ffi}/Cargo.toml" "${nx_ffi}/build.rs" "${nxformat_SOURCE_DIR}/packer/Cargo.toml"
+  VERBATIM)
+add_custom_target(nxformat_build DEPENDS "${nx_converter}")
+add_library(nxformat SHARED IMPORTED)
+set_target_properties(nxformat PROPERTIES
+  IMPORTED_LOCATION "${nx_converter}"
+  INTERFACE_INCLUDE_DIRECTORIES "${nx_ffi}/include"
+)
+add_library(nxconvert_jni SHARED "${CMAKE_CURRENT_SOURCE_DIR}/nxconvert_jni.c")
+add_dependencies(nxconvert_jni nxformat_build)
+target_link_libraries(nxconvert_jni PRIVATE nxformat log)
+
 # dav1d (AV1 movies, dm/third_party/dav1d): C sources and per-bit-depth wrappers
 file(GLOB DAV1D_C CONFIGURE_DEPENDS ${TP}/dav1d/src/*.c ${TP}/dav1d/config/tmpl/*.c)
 list(FILTER DAV1D_C EXCLUDE REGEX "_tmpl\\.c$")
@@ -171,7 +226,7 @@ function(nxhost_add tgt game)
   endif()
   target_include_directories(${tgt} PRIVATE ${GEN}/${game} ${GFX}/nvn/include ${TP}/vulkan-headers/include ${TP}/libvpx ${TP}/libvpx/config ${TP}/dav1d/include ${TP}/stb_vorbis ${HOST} ${NX_COOP_VENDOR_DIR})
   # DM_NUP_ZSTD: compressed files of a NUP container are decompressed with zstddec (dm/host/nup_image.h)
-  target_compile_definitions(${tgt} PRIVATE _GNU_SOURCE DM_NUP_ZSTD NX_COOP_VENDOR=${NX_COOP_VENDOR} $<$<BOOL:${NX_LSFG}>:NX_LSFG>)
+  target_compile_definitions(${tgt} PRIVATE _GNU_SOURCE DM_NUP_ZSTD DM_NXFORMAT NX_COOP_VENDOR=${NX_COOP_VENDOR} $<$<BOOL:${NX_LSFG}>:NX_LSFG>)
   # As the Mac host (-O1 -g -Wall -Wno-unused-function). Hidden visibility: the assembly reaches C symbols with adrp, which a shared library allows only for symbols it binds itself
   # -Wno-format: the host prints uint64_t with %ll* (unsigned long long on Darwin, unsigned long on Linux: the same 64 bits)
   target_compile_options(${tgt} PRIVATE -O1 -g -Wall -Wno-unused-function -Wno-format -fvisibility=hidden)
@@ -180,7 +235,7 @@ function(nxhost_add tgt game)
   set_source_files_properties(${VKA_C} PROPERTIES COMPILE_OPTIONS -O2)
   target_link_options(${tgt} PRIVATE -Wl,-Bsymbolic -Wl,--no-undefined -Wl,--error-limit=0 -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)
   set_target_properties(${tgt} PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/libnxhost.map)
-  target_link_libraries(${tgt} PRIVATE aw_companion vpx dav1d zstddec aaudio mediandk android log m dl z)   # libvulkan.so is opened at run time (vka_dev.c)
+  target_link_libraries(${tgt} PRIVATE aw_companion vpx dav1d zstddec nxarchive aaudio mediandk android log m dl z)   # libvulkan.so is opened at run time (vka_dev.c)
 endfunction()
 
 if(NX_GAMES)

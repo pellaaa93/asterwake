@@ -114,9 +114,8 @@
     <string name="home_keep_both">Conservar ambos</string>
     <string name="home_added_to_name">Añadido a %1$s</string>
     <string name="home_companion_added">%1$s sigue siendo un archivo propio junto al juego, como su actualización y DLC. El juego usa la versión para la que está preparado hasta que lo vuelvas a preparar: eso crea el código de la versión más reciente y reutiliza los shaders ya traducidos. Las partidas se conservan.</string>
-    <string name="thor_driver_stock">Turnip 944ddb8 · Mesa original</string>
     <string name="thor_driver_oq">Turnip 944ddb8 · Asterwake, sin esperas de consultas</string>
-    <string name="thor_driver_sparse">Turnip 944ddb8 · Asterwake, texturas dispersas (prueba)</string>
+    <string name="thor_driver_default">Turnip c5ef4bd · Asterwake, Adreno 6xx–8xx, sin esperas de consultas</string>
     <string name="home_lossless_dll_installed">Lossless.dll instalado</string>
     <string name="home_more">Más</string>
     <string name="home_needed_to_read_a_dump">Necesario para leer una carpeta de volcado donde está. Un archivo .nup funciona sin él, y una carpeta de volcado se puede copiar en la app.</string>
@@ -203,6 +202,7 @@
     <string name="lower_screen_celsius">%1$d °C</string>
     <string name="lower_screen_cpu_cap">Límite de frecuencia de la CPU: %1$s</string>
     <string name="lower_screen_driver">Controlador de GPU: %1$s</string>
+    <string name="lower_screen_hold">Mantén pulsado para abrir una app</string>
     <string name="lower_screen_unknown">—</string>
     <string name="settings_picture_from_the_release_notes">Imagen de las notas de la versión</string>
     <string name="settings_update_channel">Canal de actualizaciones</string>
@@ -346,7 +346,7 @@
     <string name="settings_debug_logs">Registros de depuración</string>
     <string name="settings_debug_logs_note">Escribe todos los grupos de registro en el registro del juego (DM_LOG=all), como en las pruebas. Más pesado: para pruebas, no para jugar. Se aplica desde el próximo inicio del juego.</string>
     <string name="settings_shader_workers">Procesos de shaders</string>
-    <string name="settings_shader_workers_note">Núcleos que usa a la vez la preparación de shaders de un juego (7 por defecto, hasta 8). Más es más rápido, pero usa más memoria y genera más calor. Se aplica desde el próximo inicio del paso de shaders (Pausa y luego Reanudar).</string>
+    <string name="settings_shader_workers_note">El modo automático se adapta a los núcleos disponibles, la RAM libre y la temperatura. La selección manual es un máximo. El límite se recalcula al iniciar o reanudar la preparación de sombreadores.</string>
     <string-array name="arr_layer_label">
         <item>Desactivada</item>
         <item>Solo el número</item>
@@ -382,6 +382,10 @@
     <string name="game_position_this_screen">Posición (esta pantalla)</string>
     <string name="game_press_l_r">Pulsa L + R</string>
     <string name="game_ram_saver">Ahorro de RAM</string>
+    <string name="game_ram_saver_off">Desactivado</string>
+    <string name="game_ram_saver_on">Activado</string>
+    <string name="game_ram_saver_strong">Fuerte</string>
+    <string name="game_ram_saver_note">Activado mantiene el juego por debajo de un 70 % de la RAM del teléfono, a cambio de cargar texturas más a menudo. Fuerte es para teléfonos con 8 GB: además, las texturas más suaves, menor distancia de visión en algunos juegos y menos pipelines preparados de antemano</string>
     <string name="game_recommended_for_this_phone">Recomendado para este teléfono</string>
     <string name="game_remove_picked">Quitar lo elegido…</string>
     <string name="game_remove_ticked">Quitar lo marcado</string>
@@ -420,7 +424,7 @@
     <string name="game_the_game_will_follow_global">El juego seguirá los ajustes globales. Las líneas de entorno adicional se conservan.</string>
     <string name="game_the_settings_you_changed_for">Los ajustes que cambiaste para este juego y que tienen una recomendación para este teléfono vuelven a tomarla. Tus demás ajustes se conservan.</string>
     <string name="game_this_game_picks_its_own">Este juego elige sus propios fotogramas por segundo</string>
-    <string name="game_this_makes_the_whole_shader">Esto vuelve a crear todo el conjunto de shaders con esta versión. Tarda un rato: mantén el teléfono cargando. El juego sigue con sus shaders anteriores hasta que termine.</string>
+    <string name="game_this_makes_the_whole_shader">Solo se recompilan los shaders que faltan o no se pueden verificar. Puedes seguir jugando mientras se actualizan.</string>
     <string name="game_update_shaders">Actualizar shaders</string>
     <string name="game_update_shaders_2">¿Actualizar shaders?</string>
     <string name="game_use_recommended">Usar lo recomendado</string>
@@ -607,7 +611,7 @@
     <string name="home_edition_choose_edition">Nintendo Switch 2 Edition</string>
     <string name="home_edition_choose_switch">Nintendo Switch</string>
     <string name="game_title_for">%1$s · %2$s</string>
-    <string name="game_older_shaders_update_text">El juego se ejecuta ahora con sus shaders anteriores. Esta versión crea shaders con un traductor actualizado. Actualizar shaders crea ahora todo el conjunto, lo que tarda un rato: mantén el teléfono cargando. Más tarde: la página del juego › Almacenamiento › Preparar de nuevo.</string>
+    <string name="game_older_shaders_update_text">Ya puedes jugar. Actualizar shaders conserva los que coinciden. También puedes hacerlo después en Almacenamiento › Volver a preparar.</string>
     <string name="game_show_n">Mostrar %1$d</string>
     <plurals name="game_show_advanced_n_settings">
         <item quantity="one">Mostrar Avanzado, %1$d ajuste</item>
@@ -1621,4 +1625,32 @@
     <string name="companion_trust">Este paquete contiene código nativo con los mismos permisos de acceso a archivos que la aplicación. Instálalo solo si confías en su origen.</string>
     <string name="companion_newer">Esta pantalla complementaria requiere una versión más reciente de la aplicación.</string>
     <string name="companion_invalid">No se pudo instalar el paquete. Comprueba el paquete y el espacio disponible.</string>
+    <string name="nx_playback">Origen de los datos del juego</string>
+    <string name="nx_using_archive">Próximo inicio con NX.</string>
+    <string name="nx_using_original">El juego se iniciará en el formato original.</string>
+    <string name="nx_original">Formato original</string>
+    <string name="nx_play_original">Jugar en formato original</string>
+    <string name="nx_play_archive">Jugar en NX</string>
+    <string name="nx_stay">Se recomienda el formato original</string>
+    <string name="nx_try">Vale la pena probar NX</string>
+    <string name="nx_uncertain">NX no ofrece una ventaja clara</string>
+    <string name="nx_raw">Los datos ya están sin comprimir. NX añadiría trabajo de decodificación.</string>
+    <string name="nx_big_file">Un archivo ocupa %1$d MiB al descomprimirse. NX podría cargar partes pequeñas más rápido.</string>
+    <string name="nx_small">Solo hay archivos pequeños comprimidos. Es poco probable que mejore la velocidad.</string>
+    <string name="nx_unavailable">No se pudieron comprobar los archivos. El origen no ha cambiado.</string>
+    <string name="nx_manage">Gestionar archivo NX…</string>
+    <string name="nx_pick">Elegir un archivo NX…</string>
+    <string name="nx_convert_action">Convertir a NX en este dispositivo</string>
+    <string name="nx_convert_confirm">Asterwake creará una copia NX y la usará tras verificarla. Conserva el NUP original para poder volver a usarlo en cualquier momento. Deja la aplicación abierta y espacio para los archivos temporales.</string>
+    <string name="nx_convert_running">Convirtiendo los datos del juego… Mantén Asterwake abierto.</string>
+    <string name="nx_convert_space">Deja suficiente espacio libre para el archivo convertido y los archivos temporales.</string>
+    <string name="nx_convert_failed">No se completó la conversión a NX.</string>
+    <string name="nx_remove_action">Quitar selección NX</string>
+    <string name="nx_remove_confirm">Usa los archivos originales del juego y elimina la copia NX creada por Asterwake. Los archivos seleccionados en el selector permanecen en su ubicación.</string>
+    <string name="nx_checking">Comprobando el archivo NX…</string>
+    <string name="nx_pick_again">Vuelve a elegir el archivo NX correspondiente en los ajustes de almacenamiento del juego.</string>
+    <string name="nx_single_program">Por ahora, solo se puede jugar desde un archivo NX con paquetes de un solo programa.</string>
+    <string name="nx_build_ids">Para jugar desde un archivo NX se necesita un paquete preparado con un ID de compilación para cada módulo. Vuelve a preparar el juego si es necesario.</string>
+    <string name="nx_read_failed">No se ha podido usar este archivo NX. %1$s</string>
+    <string name="nx_file_missing">No se ha podido abrir el archivo NX.</string>
 </resources>

@@ -78,9 +78,11 @@ final class LayerKept implements Closeable {
 
     /** The requests of the layer folder still to verify: verify-only ({@link #verifyOnly}) and not settled by this version's built.tsv (a failure settles too: LayerPending.pending) */
     Set<String> toVerify(File root, String version) {
-        Set<String> vo = verifyOnly(new File(root, "req"), LayerPending.requested(root), LayerPending.builtKeys(root, version));
-        vo.retainAll(LayerPending.pending(root, version));
-        return vo;
+        Set<String> all = LayerPending.requested(root);
+        Set<String> pending = LayerPending.pending(root, version, all);
+        // Settled games need no library probes. Keep all pairs for classifying real misses.
+        if (!pending.isEmpty()) pending.retainAll(verifyOnly(new File(root, "req"), all, java.util.Collections.emptySet()));
+        return pending;
     }
 
     @Override public void close() {

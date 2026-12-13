@@ -168,7 +168,7 @@ public final class ReadinessActivity extends Activity {
             if (st != null) l.add(st);
             l.addAll(Readiness.evaluate(f, Readiness.parseReqs(p.reqs)));
             String own = GpuDriver.choice(c, p.titleId);
-            if (own != null) {
+            if (own != null || Prefs.recommendedDriver(c, p.titleId) != null) {   // its own pick, or its default (a Thor default, a recommended driver)
                 // This screen probes the main screen's driver only (the driver opens once a process, vka_driver_open): a game with another driver of its own is
                 // checked on that one when it starts, and that check can differ from this screen's
                 GpuDriver.Info g = GpuDriver.selected(c, p.titleId);

@@ -55,8 +55,8 @@ int nxhost_framegen_status(char *buf, int n) {
 }
 
 #ifndef NX_LSFG
-int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format, vka_img **gen, double *hold, double *out_period, double game_t) {
-    (void)serial; (void)crop; (void)period; (void)fence; (void)format; (void)gen; (void)game_t;
+int vka_fg_frame(vka_img *window, uint64_t serial, const int *crop, double period, uint64_t fence, int format, vka_img **gen, double *hold, double *out_period, double game_t) {
+    (void)window; (void)serial; (void)crop; (void)period; (void)fence; (void)format; (void)gen; (void)game_t;
     settings_init(); *hold = 0; *out_period = 0;
     if (atomic_load(&g_on) > 0) { atomic_store(&g_state, -1); reason("%s", "not in this build (built without NX_LSFG)"); vka_fps_fg(-1, 1); }
     return 0;
@@ -324,7 +324,7 @@ static void fg_dump(unsigned k, uint64_t count, size_t ng) {
     if (mem) vk.vkFreeMemory(V.dev, mem, NULL);
 }
 
-int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format, vka_img **gen, double *hold, double *out_period, double game_t) {
+int vka_fg_frame(vka_img *window, uint64_t serial, const int *crop, double period, uint64_t fence, int format, vka_img **gen, double *hold, double *out_period, double game_t) {
     settings_init();
     *hold = 0; *out_period = 0;
     // After a GPU hang (vka_dev.c) nothing more goes to the queue, as in the present: the fence of a submission behind the hang is never signalled, and the wait for it
@@ -350,7 +350,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     else if (want > F.out_period + 1e-4) { if (!F.longer_since) F.longer_since = tnow; else if (tnow - F.longer_since >= 2.0) { F.out_period = want; F.longer_since = 0; } }
     else F.longer_since = 0;
     *out_period = F.out_period;
-    vka_img *im = vka_tex_acquire(serial);
+    vka_img *im = vka_tex_ref(window);
     if (!im) return 0;
     int cx = 0, cy = 0, cw = (int)im->w, ch = (int)im->h;
     if (crop && crop[2] > 0 && crop[3] > 0) { cx = crop[0]; cy = crop[1]; cw = crop[2]; ch = crop[3]; }

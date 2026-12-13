@@ -6,6 +6,18 @@ The **Game** tab of a game's page holds the options that belong to that game: it
 
 Rows appear only when the game's profile has them. If this app has no profile for a game at all, its page shows only **Saves** and **Storage**, with a line saying the game is not in this build (Settings > About lists the games this build includes).
 
+## Game data source
+
+For a prepared NUP, the **Performance** tab shows a suggestion. Tap it to open **Storage · NX**. The check runs in the background and looks at the file index for the game version Play uses. It never changes your selection. If the data is already uncompressed, keep the original. A large compressed file makes NX worth testing for partial reads. The suggestion cannot predict frame rate or memory use.
+
+New games use the original files by default. To try NX playback for a prepared single-program game, open **Storage** and look for **Game data source**. Choose a matching NX archive for the same game version, or select **Convert to NX on this device** for an eligible NUP. Keep Asterwake open during conversion and leave space for the new archive and temporary files.
+
+The progress bar shows the share of expected file data processed. It can pause while the converter finishes writing. Asterwake then checks the archive. You can cancel before the switch and keep playing from the original.
+
+Once the archive passes validation, Play switches to NX and keeps using the prepared pack and saves. Keep the original files available. The Play button shows the format on wide screens. On narrow screens, look under the game title.
+
+At the top of **Storage · NX**, tap **Original format** or **NX** to choose the source for the next launch. Switching keeps both copies and requires no conversion. The conversion button stays hidden until you remove the selection through **Manage NX archive…**. Removing the selection deletes an app-created copy and leaves a file you chose elsewhere intact.
+
 ## Switch 2 Edition
 
 - **What it does:** shown for a game that has a Switch 2 Edition in the dump (Super Mario Bros. Wonder, `040015100B514001`). **Off:** Play starts the Switch game. **On:** Play starts the Switch 2 Edition, which has its own pack.

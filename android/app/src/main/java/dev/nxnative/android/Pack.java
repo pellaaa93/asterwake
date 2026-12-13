@@ -139,7 +139,12 @@ final class Pack {
      */
     static File playableLibrary(File dir, String titleId) {
         Profile p = Profile.of(titleId);
-        if (p != null && p.generated) return null;
+        if (p != null && p.generated) {
+            Profile scan = profileFor(dir, titleId);
+            if (scan == null || libraryOf(dir) != null) return null;
+            return ShaderLibs.playableScan(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN,
+                    BuildConfig.NX_DMSH_VK_ABI, scan.shaderInputs, scan.shaderTotal);
+        }
         return ShaderLibs.playable(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, BuildConfig.NX_DMSH_VK_ABI_COMPAT);
     }
 

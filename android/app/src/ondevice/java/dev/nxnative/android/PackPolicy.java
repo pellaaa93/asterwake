@@ -34,6 +34,17 @@ final class PackPolicy {
     /** The workers a step uses: what it would (wanted), one from SEVERE heat, never fewer than one */
     static int workers(int wanted, int thermal) { return thermal >= SEVERE ? 1 : Math.max(1, wanted); }
 
+    // Settings uses requested=0 for Auto. Leave a CPU for the launcher and system, a GiB
+    // above the system reserve for the packer, and budget 512 MiB per shader interpreter.
+    static int shaderWorkers(int requested, int cores, long available, long threshold, boolean low, int thermal) {
+        if (low || thermal >= SEVERE) return 1;
+        int cpu = Math.max(1, cores - 1);
+        if (thermal >= MODERATE) cpu = Math.max(1, cpu / 2);
+        long room = available - threshold - (1L << 30);
+        int limit = (int) Math.max(1L, Math.min(cpu, room / (512L << 20)));
+        return requested <= 0 ? limit : Math.min(requested, limit);
+    }
+
     static String thermalName(int s) {
         switch (s) {
             case NONE: return "none";

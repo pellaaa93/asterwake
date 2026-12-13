@@ -16,6 +16,13 @@
 - **Fix:** `Nsp.java` preserves the slot order and checks every pair of ranges for overlap. The regression fixture checks that the reordered ExeFS and RomFS survive conversion and that an overlapping range is refused.
 - **Found on:** [Pokémon Brilliant Diamond](../../dm/games/0100000011D90000/README.md#found-on-this-game) and Pokémon Mystery Dungeon: Rescue Team DX on the AYN Thor. Both base NSPs converted after the fix.
 
+### Converted cartridge archives fail the content ID check
+
+- **Symptom:** Android import reports `content ID does not match its SHA-256` for a metadata NCA or `SHA-256 does not match the content metadata` for a program or control NCA.
+- **Cause:** a cartridge-to-NSP conversion can clear the game-card distribution byte in the encrypted NCA3 header while retaining the original content IDs and hashes.
+- **Fix:** the importer checks the stored archive first. On a mismatch it can restore the game-card distribution byte in a temporary header and hash that header with the full original payload. The result must match the metadata archive's filename ID or the content's full SHA-256 from the manifest. Reconstructed NCZ entries use the same check.
+- **Found on:** Burnout Paradise Remastered on the AYN Thor. Restoring that byte recovered four recorded content IDs in a probe. The patched importer converted the full NSP, and a later verification of the resulting NUP found no SHA-256 mismatches.
+
 ### Homebrew .NET is on PATH but apphosts cannot find the runtime
 
 - **Symptom:** the shader translator (a standalone .NET apphost) stops with exit code 131 and `.NET location: Not found`, even though `dotnet` is on `PATH`.

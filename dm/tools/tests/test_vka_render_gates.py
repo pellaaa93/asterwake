@@ -49,6 +49,9 @@ class RenderGates(unittest.TestCase):
 #include "nvn_obj.h"
 #include "vka_bind.h"
 static int fds[2], reads;
+#include <pthread.h>
+static int plat_load64(uint64_t *out, const uint64_t *src, uint64_t n) { (void)out, (void)src, (void)n; return -1; }   // (t_memload.c tests it)
+static void load_hook(void) {}
 static int plat_mem_read(uint64_t addr, void *dst, size_t n) {
     reads++;
     ssize_t got = write(fds[1], (const void *)(uintptr_t)addr, n);

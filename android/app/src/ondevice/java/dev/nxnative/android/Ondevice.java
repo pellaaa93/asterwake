@@ -107,6 +107,7 @@ final class Ondevice {
     private static final Handler sampleUi = new Handler(Looper.getMainLooper());
     private static final long SAMPLE_BEAT_MS = 2000, SAMPLE_START_GRACE_MS = 15000, SAMPLE_PLAY_HOLD_MS = 20000;
     private static Context sampleCtx;
+    private static boolean launcherVisible;
     private static long sampleStartedAt, sampleStartedWall, sampleNotBefore;   // (elapsedRealtime, wall clock, elapsedRealtime)
     private static boolean sampleSeen;          // the running check's marker was seen
     private static String sampleStopping;       // a stopped (or skipped) check whose process has not ended yet: nothing starts meanwhile
@@ -226,9 +227,10 @@ final class Ondevice {
     private static void samplePump(Context c) {
         sampleCtx = c.getApplicationContext();
         sampleUi.removeCallbacks(SAMPLE_RUN);
-        if (!SAMPLES.any() && sampleStopping == null) return;
+        if (!launcherVisible || !SAMPLES.any() && sampleStopping == null) return;
         try { sampleStep(sampleCtx); } catch (RuntimeException e) { android.util.Log.w("nxnative", "sampled keep queue: " + e); }
-        sampleUi.postDelayed(SAMPLE_RUN, SAMPLE_BEAT_MS);
+        if (SAMPLES.any() || sampleStopping != null)
+            sampleUi.postDelayed(SAMPLE_RUN, SAMPLES.running() == null && sampleStopping == null ? SampleQueue.RETRY_MS : SAMPLE_BEAT_MS);
     }
 
     private static final Runnable SAMPLE_RUN = () -> samplePump(sampleCtx);
@@ -258,7 +260,11 @@ final class Ondevice {
         boolean foreign = false;   // a run of an earlier process of the app still holds the packer
         for (SampleItem it : sampleItems.values()) foreign |= LayerPending.building(sampleWork(it.pack), System.currentTimeMillis());
         long sinceStart = SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis();
-        String why = SampleQueue.holdReason(sinceStart, game, foreign || sampleStopping != null || busyNow() || verifyRunning != null, LayerWatch.backgroundCalm(c), SystemClock.elapsedRealtime(), sampleNotBefore);
+        String why = SampleQueue.holdReason(sinceStart, game, foreign || sampleStopping != null || busyNow() || verifyRunning != null, true, SystemClock.elapsedRealtime(), sampleNotBefore);
+        if (why == null) {
+            why = LayerWatch.checkPause(c, false, false);
+            if ("battery low".equals(why)) why = "the battery is low";
+        }
         sampleHold = why == null ? "" : holdText(why);
         if (why != null) return;
         long now = System.currentTimeMillis();
@@ -308,15 +314,23 @@ final class Ondevice {
         boolean verdict = Pack.libraryOf(it.pack) != null;
         File[] results = new File(it.pack, "shaders").listFiles((d, n) -> n.startsWith(".sample-") && n.endsWith(".json"));
         if (results != null) for (File r : results) verdict |= r.lastModified() >= sampleStartedWall - 2000;
-        if (sampleSeen || verdict) {
+        boolean paused = checkPaused(sampleWork(it.pack));
+        if (verdict || sampleSeen && !paused) {
             SAMPLES.ended(key);
             if (Pack.libraryOf(it.pack) != null) android.widget.Toast.makeText(c, SampleQueue.UP_TO_DATE, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        String why = null;
-        try { why = new String(java.nio.file.Files.readAllBytes(new File(sampleWork(it.pack), LayerService.REFUSED).toPath()), java.nio.charset.StandardCharsets.US_ASCII).trim(); } catch (IOException | RuntimeException e) { /* none: it never ran */ }
-        if (SAMPLES.startFailed(key, why == null || !(why.equals("busy") || why.equals("calm")))) recordSkip(it.pack, SampleQueue.FAILED);
+        if (SAMPLES.startFailed(key, !paused)) recordSkip(it.pack, SampleQueue.FAILED);
         sampleNotBefore = SystemClock.elapsedRealtime() + SampleQueue.RETRY_MS;
+    }
+
+    private static boolean checkPaused(File work) {
+        File f = new File(work, LayerService.REFUSED);
+        if (!f.isFile()) return false;
+        try {
+            String why = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.US_ASCII).trim();
+            return why.equals("busy") || why.equals("calm");
+        } catch (IOException e) { return false; }
     }
 
     /** The running check is to stop at its next safe point (LayerService.EXTRA_STOP: the shader in hand), writing no verdict */
@@ -351,31 +365,36 @@ final class Ondevice {
     }
 
     private static final java.util.Map<String, VerifyItem> verifyItems = new java.util.concurrent.ConcurrentHashMap<>();
-    /** The count left when this process last started a background verify of the pack: asked again only once fewer are left (a verify that cannot run is not started at every card) */
+    /** Don't keep relaunching a killed worker on an unchanged queue. A deliberate pause can resume. */
     private static final java.util.Map<String, Integer> verifyTried = new java.util.concurrent.ConcurrentHashMap<>();
     private static String verifyRunning;   // the pack whose background verify runs (main thread)
     /** LayerKept.toVerify's count of each pack at its card's last evaluation (keptVerify), for verifyText; none: not a kept library the launcher verifies */
     private static final java.util.Map<String, Integer> verifyCounted = new java.util.concurrent.ConcurrentHashMap<>();
     private static long verifyStartedAt, verifyNotBefore;
-    private static boolean verifyStopSent, verifySeen;   // (verifySeen: its marker was seen, so it ran; a start the packer refused leaves the next card free to ask again)
+    private static boolean verifyStopSent;
     private static final Runnable VERIFY_RUN = () -> verifyPump(sampleCtx);
 
     /**
      * The card of a pack was evaluated (MainActivity.check, off the main thread: it reads the library and the requests): when the library the host plays is one a sample kept
      * (ShaderLibs.kept), Shaders while playing is on and the pack's layer folder has played shaders that only verify that library (LayerKept.toVerify), the launcher verifies them
-     * while no game runs (verifyPump), instead of only the game's watcher, a few at a time and only while the game is open
+     * only in the visible launcher when the device has power and memory to spare.
      */
     static void keptVerify(Context c, File packDir, String titleId) {
-        if (!ShaderLibs.layerCovers(titleId, Prefs.layerEnv(c, titleId))) return;
-        File lib = ShaderLibs.hostLibrary(packDir, titleId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, BuildConfig.NX_DMSH_VK_ABI_COMPAT);
-        File root = new File(new File(packDir, "shaders"), LayerDir.NAME);   // (the pack's layer folder only: a layer in the game's temporary folder is verified in the game)
         String key = packDir.getPath();
-        if (lib == null || !ShaderLibs.keptVerifies(lib) || !new File(root, "req").isDirectory()) { verifyCounted.remove(key); return; }
+        File root = new File(new File(packDir, "shaders"), LayerDir.NAME);
+        if (verifyItems.containsKey(key) && LayerPending.building(root, System.currentTimeMillis())) return;
+        boolean enabled = ShaderLibs.layerCovers(titleId, Prefs.layerEnv(c, titleId)) && new File(root, "req").isDirectory();
+        File lib = enabled ? ShaderLibs.hostLibrary(packDir, titleId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, BuildConfig.NX_DMSH_VK_ABI_COMPAT) : null;
+        if (lib == null || !ShaderLibs.keptVerifies(lib)) {
+            verifyItems.remove(key); verifyCounted.remove(key); verifyTried.remove(key);
+            return;
+        }
         int left;
         try (LayerKept k = new LayerKept(lib, titleId)) { left = k.ok() ? k.toVerify(root, BuildConfig.NX_DMSH_VK_CHAIN).size() : 0; }
         verifyCounted.put(key, left);
+        if (left == 0) { verifyItems.remove(key); verifyTried.remove(key); return; }
         Integer was = verifyTried.get(key);
-        if (left == 0 || (was != null && left >= was)) return;
+        if (was != null && left == was) return;
         String buildKey;
         try { buildKey = Pack.read(packDir).generatedKey(); } catch (IOException | RuntimeException e) { buildKey = null; }
         verifyItems.put(key, new VerifyItem(titleId, buildKey, root, lib.getParentFile(), left));
@@ -385,9 +404,10 @@ final class Ondevice {
 
     private static void verifyPump(Context c) {
         sampleUi.removeCallbacks(VERIFY_RUN);
-        if (verifyItems.isEmpty() && verifyRunning == null) return;
+        if (!launcherVisible || verifyItems.isEmpty() && verifyRunning == null) return;
         try { verifyStep(c); } catch (RuntimeException e) { android.util.Log.w("nxnative", "background verify: " + e); }
-        sampleUi.postDelayed(VERIFY_RUN, SAMPLE_BEAT_MS);
+        if (verifyRunning != null || !verifyItems.isEmpty())
+            sampleUi.postDelayed(VERIFY_RUN, verifyRunning == null ? SampleQueue.RETRY_MS : SAMPLE_BEAT_MS);
     }
 
     /**
@@ -400,13 +420,12 @@ final class Ondevice {
         if (verifyRunning != null) {
             VerifyItem it = verifyItems.get(verifyRunning);
             boolean building = it != null && LayerPending.building(it.root, System.currentTimeMillis());
-            verifySeen |= building;
             if (it != null && (building || now - verifyStartedAt < SAMPLE_START_GRACE_MS)) {
                 if (SAMPLES.any() || gameRunning(c)) stopVerify(c);
                 return;
             }
-            if (!verifySeen) verifyTried.remove(verifyRunning);
-            verifyItems.remove(verifyRunning);
+            if (verifyStopSent || it != null && checkPaused(it.root)) verifyTried.remove(verifyRunning);
+            else verifyItems.remove(verifyRunning);
             verifyRunning = null;
             verifyNotBefore = now + SampleQueue.RETRY_MS;
             return;
@@ -414,21 +433,24 @@ final class Ondevice {
         boolean busy = SAMPLES.any() || sampleStopping != null || busyNow();
         for (VerifyItem it : verifyItems.values()) busy |= LayerPending.building(it.root, System.currentTimeMillis());   // (a build or verify of another process: the game that just ended)
         long sinceStart = SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis();
-        if (SampleQueue.holdReason(sinceStart, gameRunning(c), busy, LayerWatch.backgroundCalm(c), now, verifyNotBefore) != null) return;
+        if (SampleQueue.holdReason(sinceStart, gameRunning(c), busy, true, now, verifyNotBefore) != null
+                || LayerWatch.checkPause(c, true, false) != null) return;
         java.util.Iterator<java.util.Map.Entry<String, VerifyItem>> i = verifyItems.entrySet().iterator();
         if (i.hasNext()) { java.util.Map.Entry<String, VerifyItem> e = i.next(); startVerify(c, e.getKey(), e.getValue()); }
     }
 
-    /** Starts LayerService's background verify (EXTRA_IDLE): a foreground service, as the sampled check, so it goes on when the launcher leaves the screen */
+    /** One optional verification in the visible launcher. A new attempt starts with no old pause note. */
     private static void startVerify(Context c, String key, VerifyItem it) {
         try {
+            new File(it.root, LayerService.REFUSED).delete();
             Intent i = new Intent(c, LayerService.class).putExtra(LayerService.EXTRA_GAME, it.titleId).putExtra(LayerService.EXTRA_ROOT, it.root.getPath()).putExtra(LayerWatch.EXTRA_BUILD, it.buildKey)
-                    .putExtra(LayerWatch.EXTRA_KEPT, it.kept.getPath()).putExtra(LayerWatch.EXTRA_VERIFY, true).putExtra(LayerService.EXTRA_IDLE, true);
+                    .putExtra(LayerWatch.EXTRA_KEPT, it.kept.getPath()).putExtra(LayerService.EXTRA_IDLE, true);
             verifyTried.put(key, it.left);
             verifyRunning = key;
             verifyStartedAt = SystemClock.elapsedRealtime();
-            verifyStopSent = false; verifySeen = false;
+            verifyStopSent = false;
             c.startForegroundService(i);
+            if (panel != null) panel.a.verifyTick();
             android.util.Log.i("nxnative", "shader layer: " + it.left + " played shaders of the kept library to verify, the packer verifies them while no game runs");
         } catch (IllegalStateException e) {   // (the app is in the background: refused for now, tried again later)
             verifyTried.remove(key);
@@ -563,7 +585,10 @@ final class Ondevice {
     }
 
     static void queueGpuRecheck(MainActivity a, Job j) {
-        if (panel != null && panel.a == a && !j.file.equals(panel.gpuSent)) panel.gpuQueue.put(j.file, j);
+        if (panel != null && panel.a == a && !j.file.equals(panel.gpuSent)) {
+            panel.gpuQueue.put(j.file, j);
+            panel.scheduleTick();
+        }
     }
 
     /** The shader update job of this game's card (its dump and pack): the card's job when it has one, else the remembered job.json; null when none is for this game */
@@ -578,9 +603,24 @@ final class Ondevice {
 
     /** Whether a folder or .nup is a dump Prepare can start from: an update, or a base game with its code and RomFS (Pack.isDump; DumpCheck checks it fully) */
     static boolean isDump(File dir) { return Pack.isDump(dir); }
-    static void resume(MainActivity a) { if (panel != null && panel.a == a) panel.resume(); }
+    static void resume(MainActivity a) {
+        launcherVisible = true;
+        if (panel != null && panel.a == a) panel.resume();
+        sampleCtx = a.getApplicationContext();
+        samplePump(sampleCtx);
+        verifyNotBefore = Math.max(verifyNotBefore, SystemClock.elapsedRealtime() + SampleQueue.SETTLE_MS);
+        verifyPump(sampleCtx);
+        a.verifyTick();
+    }
 
-    static void pause(MainActivity a) { if (panel != null && panel.a == a) panel.pause(); }
+    static void pause(MainActivity a) {
+        launcherVisible = false;
+        sampleUi.removeCallbacks(VERIFY_RUN);
+        sampleUi.removeCallbacks(SAMPLE_RUN);
+        if (verifyRunning != null) stopVerify(a);
+        if (SAMPLES.running() != null) stopSample(a, SAMPLES.playTakesLead());
+        if (panel != null && panel.a == a) panel.pause();
+    }
 
     /** Whether a Prepare job is shown now (its game's tile carries the ring; the card itself is only in the sheet) */
     static boolean showing() { return panel != null && panel.view.getVisibility() == View.VISIBLE; }
@@ -819,7 +859,13 @@ final class Ondevice {
             }
         }
 
-        /** Every second while shown: job.json when the service is not telling us */
+        private final Runnable poll = this::tick;
+
+        void scheduleTick() {
+            if (resumed && !h.hasCallbacks(poll)) h.postDelayed(poll, 1000);
+        }
+
+        // Read the job and receipts on Resume, then only while a job or queue needs attention.
         void tick() {
             if (!resumed) return;
             collectCompleted();
@@ -827,7 +873,8 @@ final class Ondevice {
             if (service == null || !jobAlive) load();
             show();
             drainGpuQueue();
-            h.postDelayed(this::tick, 1000);
+            if (jobAlive || view.getVisibility() == View.VISIBLE || queueButton.getVisibility() == View.VISIBLE
+                    || !gpuQueue.isEmpty() || gpuSent != null) scheduleTick();
         }
 
         void refreshQueue() {
@@ -929,6 +976,7 @@ final class Ondevice {
             Job j = Job.of(new File(d.getString("file", "")), d.getString("job", "{}"));
             if (j != null) job = j;
             jobAlive = d.getBoolean("alive");
+            scheduleTick();   // also pick up the final receipt when the service announces completion
             show();
             return true;
         }
@@ -1436,6 +1484,7 @@ final class Ondevice {
             Intent start = new Intent(a, PackService.class).setAction(PackService.ACTION_START)
                     .putExtra(PackService.EXTRA_JOB, j.file.getPath()).putExtra(PackService.EXTRA_AUTOMATIC, automatic);
             a.startForegroundService(start);
+            scheduleTick();
             if (!bound) bound = a.bindService(new Intent(a, PackService.class), this, Context.BIND_AUTO_CREATE);
             // Allow Android to start the job while the launcher is foreground. Notifications are optional.
             Profile profile = Profile.of(j.titleId());

@@ -114,9 +114,8 @@
     <string name="home_keep_both">الاحتفاظ بالاثنين</string>
     <string name="home_added_to_name">أضيف إلى %1$s</string>
     <string name="home_companion_added">يبقى %1$s ملفًا مستقلًا بجانب اللعبة، كتحديث ومحتوى إضافي لها. تعمل اللعبة بالإصدار المجهّز لها حتى تجهّزها من جديد: يبني ذلك كود أحدث إصدار ويعيد استخدام المظلّلات المترجمة سابقًا. تبقى الحفظات.</string>
-    <string name="thor_driver_stock">Turnip 944ddb8 · Mesa الأصلي</string>
     <string name="thor_driver_oq">Turnip 944ddb8 · Asterwake، بلا انتظار للاستعلامات</string>
-    <string name="thor_driver_sparse">Turnip 944ddb8 · Asterwake، خامات متفرقة (تجريبي)</string>
+    <string name="thor_driver_default">Turnip c5ef4bd · Asterwake، Adreno 6xx–8xx، بلا انتظار للاستعلامات</string>
     <string name="home_lossless_dll_installed">تم تثبيت Lossless.dll</string>
     <string name="home_more">المزيد</string>
     <string name="home_needed_to_read_a_dump">مطلوب لقراءة مجلد التفريغ في مكانه. يعمل ملف .nup بدونه، ويمكن بدلًا من ذلك نسخ مجلد التفريغ إلى التطبيق.</string>
@@ -203,6 +202,7 @@
     <string name="lower_screen_celsius">%1$d °C</string>
     <string name="lower_screen_cpu_cap">حد تردد CPU: %1$s</string>
     <string name="lower_screen_driver">تعريف GPU: %1$s</string>
+    <string name="lower_screen_hold">اضغط مطولاً لفتح تطبيق</string>
     <string name="lower_screen_unknown">—</string>
     <string name="settings_picture_from_the_release_notes">صورة من ملاحظات الإصدار</string>
     <string name="settings_update_channel">قناة التحديث</string>
@@ -349,7 +349,7 @@
     <string name="settings_debug_logs">سجلات التصحيح</string>
     <string name="settings_debug_logs_note">يكتب كل مجموعات السجل في سجل اللعبة (DM_LOG=all) كما في الاختبارات. أثقل: للاختبار لا للعب. يسري من تشغيل اللعبة التالي.</string>
     <string name="settings_shader_workers">عمّال المظلّلات</string>
-    <string name="settings_shader_workers_note">عدد الأنوية التي يستخدمها تحضير مظلّلات اللعبة معًا (7 افتراضيًا، حتى 8). العدد الأكبر أسرع لكنه يستهلك ذاكرة أكثر ويرفع الحرارة. يُطبَّق من البدء التالي لخطوة المظلّلات (إيقاف مؤقت ثم استئناف).</string>
+    <string name="settings_shader_workers_note">يختار الوضع التلقائي عدد المهام حسب الأنوية وذاكرة RAM المتاحة والحرارة. العدد اليدوي حد أقصى. يُعاد حساب الحد عند بدء إعداد المظللات أو استئنافه.</string>
     <string-array name="arr_layer_label">
         <item>إيقاف</item>
         <item>الرقم فقط</item>
@@ -385,6 +385,10 @@
     <string name="game_position_this_screen">الموضع (هذه الشاشة)</string>
     <string name="game_press_l_r">اضغط L + R</string>
     <string name="game_ram_saver">توفير الذاكرة</string>
+    <string name="game_ram_saver_off">إيقاف</string>
+    <string name="game_ram_saver_on">تشغيل</string>
+    <string name="game_ram_saver_strong">قوي</string>
+    <string name="game_ram_saver_note">«تشغيل» يُبقي اللعبة تحت نحو 70 % من ذاكرة الهاتف مقابل تحميل الخامات مرات أكثر. «قوي» للهواتف ذات 8 غيغابايت: يضيف أنعم الخامات ومسافة رؤية أقصر في بعض الألعاب وعددًا أقل من خطوط الرسم المجهزة مسبقًا</string>
     <string name="game_recommended_for_this_phone">موصى به لهذا الهاتف</string>
     <string name="game_remove_picked">إزالة المحدد…</string>
     <string name="game_remove_ticked">إزالة المعلَّم</string>
@@ -423,7 +427,7 @@
     <string name="game_the_game_will_follow_global">ستتبع اللعبة الإعدادات العامة. تبقى أسطر متغيرات البيئة الإضافية.</string>
     <string name="game_the_settings_you_changed_for">الإعدادات التي غيّرتها لهذه اللعبة ولها قيمة موصى بها لهذا الهاتف ستعود إلى القيمة الموصى بها. تبقى إعداداتك الأخرى.</string>
     <string name="game_this_game_picks_its_own">تختار هذه اللعبة معدل إطاراتها بنفسها</string>
-    <string name="game_this_makes_the_whole_shader">يعيد هذا إنشاء مجموعة المُظلِّلات كاملة بهذا الإصدار. يستغرق وقتًا: أبقِ الهاتف موصولًا بالشاحن. تستمر اللعبة بمُظلِّلاتها الأقدم إلى أن ينتهي.</string>
+    <string name="game_this_makes_the_whole_shader">تُعاد ترجمة المظللات المفقودة أو التي يتعذر التحقق منها فقط. يمكنك متابعة اللعب أثناء التحديث.</string>
     <string name="game_update_shaders">تحديث المُظلِّلات</string>
     <string name="game_update_shaders_2">تحديث المُظلِّلات؟</string>
     <string name="game_use_recommended">استخدام الموصى به</string>
@@ -613,7 +617,7 @@
     <string name="home_edition_choose_edition">Nintendo Switch 2 Edition</string>
     <string name="home_edition_choose_switch">Nintendo Switch</string>
     <string name="game_title_for">%1$s · %2$s</string>
-    <string name="game_older_shaders_update_text">تعمل اللعبة الآن بمُظلِّلاتها الأقدم. ينشئ هذا الإصدار مُظلِّلات بمترجم محدَّث. «تحديث المُظلِّلات» يبني المجموعة كاملة الآن، ويستغرق وقتًا: أبقِ الهاتف موصولًا بالشاحن. لاحقًا: صفحة اللعبة › التخزين › إعادة التجهيز.</string>
+    <string name="game_older_shaders_update_text">يمكنك اللعب الآن. يحتفظ التحديث بالمظللات المتطابقة. يمكنك أيضًا التحديث لاحقًا من التخزين › التحضير مجددًا.</string>
     <string name="game_show_n">إظهار %1$d</string>
     <plurals name="game_show_advanced_n_settings">
         <item quantity="zero">إظهار الإعدادات المتقدمة، %1$d إعداد</item>
@@ -1645,4 +1649,32 @@
     <string name="companion_trust">تحتوي هذه الحزمة على شيفرة أصلية تعمل بصلاحيات التطبيق للوصول إلى الملفات. لا تثبّتها إلا إذا كنت تثق بمصدرها.</string>
     <string name="companion_newer">تتطلب هذه الشاشة المرافقة إصدارًا أحدث من التطبيق.</string>
     <string name="companion_invalid">تعذّر تثبيت الحزمة المرافقة. تحقّق من الحزمة ومساحة التخزين المتاحة.</string>
+    <string name="nx_playback">مصدر بيانات اللعبة</string>
+    <string name="nx_using_archive">سيُستخدم NX عند التشغيل التالي.</string>
+    <string name="nx_using_original">سيُستخدم التنسيق الأصلي عند التشغيل التالي.</string>
+    <string name="nx_original">التنسيق الأصلي</string>
+    <string name="nx_play_original">اللعب بالتنسيق الأصلي</string>
+    <string name="nx_play_archive">اللعب بتنسيق NX</string>
+    <string name="nx_stay">يُوصى بالتنسيق الأصلي</string>
+    <string name="nx_try">يستحق NX التجربة</string>
+    <string name="nx_uncertain">لا توجد ميزة واضحة لتنسيق NX</string>
+    <string name="nx_raw">بيانات اللعبة غير مضغوطة بالفعل. سيتطلب NX فك ترميز إضافيًا.</string>
+    <string name="nx_big_file">يبلغ حجم أحد الملفات بعد فك الضغط %1$d ميبيبايت. قد يحمّل NX الأجزاء الصغيرة بشكل أسرع.</string>
+    <string name="nx_small">الملفات المضغوطة صغيرة فقط. من غير المرجح أن تزيد السرعة.</string>
+    <string name="nx_unavailable">تعذر فحص ملفات اللعبة. لم يتغير المصدر.</string>
+    <string name="nx_manage">إدارة أرشيف NX…</string>
+    <string name="nx_pick">اختيار أرشيف NX…</string>
+    <string name="nx_convert_action">التحويل إلى NX على هذا الجهاز</string>
+    <string name="nx_convert_confirm">سينشئ Asterwake نسخة NX ويستخدمها لهذه اللعبة بعد التحقق منها. احتفظ بملف NUP الأصلي لتتمكن من الرجوع إليه في أي وقت. اترك التطبيق مفتوحًا ووفّر مساحة للملفات المؤقتة.</string>
+    <string name="nx_convert_running">جارٍ تحويل بيانات اللعبة… أبقِ Asterwake مفتوحًا.</string>
+    <string name="nx_convert_space">اترك مساحة تخزين كافية للأرشيف الناتج والملفات المؤقتة.</string>
+    <string name="nx_convert_failed">لم يكتمل التحويل إلى NX.</string>
+    <string name="nx_remove_action">إزالة اختيار NX</string>
+    <string name="nx_remove_confirm">استخدم ملفات اللعبة الأصلية واحذف نسخة NX التي أنشأها Asterwake. يبقى الأرشيف الذي اخترته من منتقي الملفات في مكانه.</string>
+    <string name="nx_checking">جارٍ التحقق من أرشيف NX…</string>
+    <string name="nx_pick_again">اختر أرشيف NX المطابق مرة أخرى من إعدادات التخزين الخاصة باللعبة.</string>
+    <string name="nx_single_program">يدعم التشغيل من أرشيف NX حاليًا الحزم التي تحتوي على برنامج واحد فقط.</string>
+    <string name="nx_build_ids">يتطلب التشغيل من أرشيف NX حزمة مُعدّة تتضمن معرّف بناء لكل وحدة برمجية. أعد إعداد اللعبة إذا لزم الأمر.</string>
+    <string name="nx_read_failed">تعذّر استخدام أرشيف NX هذا. %1$s</string>
+    <string name="nx_file_missing">تعذّر فتح أرشيف NX.</string>
 </resources>

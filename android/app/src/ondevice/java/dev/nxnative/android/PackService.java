@@ -645,7 +645,7 @@ public final class PackService extends Service {
             }
             dropOtherSplitScans(j);
             if (j.apkChanged()) {
-                stepLog(j, "the job's shaders are from another app version: translating them again");
+                stepLog(j, "checking the previous version’s shaders for reuse");
                 j.resetChainSteps();
                 j.deleteResults(this);
                 Job.deleteTree(new File(j.dir(), "lib"));
@@ -746,8 +746,12 @@ public final class PackService extends Service {
         save(j, true);
     }
 
+    /** New GPU preparation processes after one that ended or ran out of room, before the job says it did not finish */
+    private static final int GPU_AGAIN = 24;
+
     /** Only an acknowledged native success completes the optional pass. The published pack stays playable through every outcome. */
     private boolean finishGpu(Job j) throws InterruptedException {
+        int again = 0;
         File scope = GpuCacheLease.scope(getNoBackupFilesDir(), j.titleId(), j.buildKey());
         while (waitWhileAuto(j)) {
             if (gameNeedsGpu(j, scope)) {
@@ -764,6 +768,7 @@ public final class PackService extends Service {
             stepLog(j, gpu.message);
             if (stopReason != null) break;
             if (gpu.complete) { j.finishGpu(); return true; }
+            if (gpu.again && again++ < GPU_AGAIN) continue;   // (a shader whose compile ended the process is left out by the next one)
             if (!gpu.cancelled) {
                 j.fail(new PrepareText.Failure(getString(R.string.prepare_gpu_failed), gpu.message, PrepareText.FIX_RETRY));
                 return false;
@@ -1050,17 +1055,15 @@ public final class PackService extends Service {
         PackEngine.setenv("XLATE", "libdmsh_xlate.so");
         PackEngine.setenv("SPIRV_VAL", "libSPIRV-Tools-shared.so");
         // a library without every shader is a failed step, never a finished one; with Try anyway (the player's choice, warned that parts may not show) it is written
-        // A dump that lacks optional shaders (shader_optional.tsv) is still a whole build of its game, but the pairs tables of the profile may name them (Mario Kart World's
-        // pso_pairs.tsv pairs a vertex shader of 1.8.0 with two pixel shaders that 1.9.0 replaced), and vk_android_build.py adds a key list's paired pixel shaders back: with
-        // REQUIRE_ALL=1 it stops on those, with 0 it leaves them out and says so in one [RED] line (the same as Try anyway, without the warning on the card).
         PackEngine.setenv("DMSH_VK_REQUIRE_ALL", j.tryAnyway() || lacksOptional ? "0" : "1");
-        // worker interpreters (sub-interpreters of this process, each with its own GIL: the Python half no longer runs on one core): Settings › Shader workers, 7 by default
-        // (Prefs.shaderWorkers; android/SHADERS.md#build); the library is the same for any count. J above is then the threads of all the workers together
-        int shaderWorkers = PackPolicy.workers(Prefs.shaderWorkers(this), thermal);
-        PackEngine.setenv("DMSH_VK_PROCS", String.valueOf(shaderWorkers));
-        // translator calls at once, one for two workers: 2 at 4 as before aw209, 4 at 7 or 8 (Kirby on the Thor, 2026-11-19: 8 workers with 4 calls ran faster than 6 with 6);
-        // more threads of one process add little on the phone. The env file below can change it
-        PackEngine.setenv("DMSH_VK_XLATE_J", String.valueOf((shaderWorkers + 1) / 2));
+        // Re-evaluate at each shader step, including Resume. Limit the thread pool too:
+        // one interpreter can otherwise fan out to all the threads in J.
+        if (s.equals("shaders")) {
+            int shaderWorkers = Prefs.shaderWorkerLimit(this, Prefs.shaderWorkers(this));
+            PackEngine.setenv("J", String.valueOf(shaderWorkers));
+            PackEngine.setenv("DMSH_VK_PROCS", String.valueOf(shaderWorkers));
+            PackEngine.setenv("DMSH_VK_XLATE_J", String.valueOf((shaderWorkers + 1) / 2));
+        }
         // Tests: ondevice/env.txt, KEY=VALUE lines, overrides any of the above for the tools (e.g. DMSH_VK_XLATE_J=6 to compare the translator's threads)
         File envFile = new File(od, "env.txt");
         int requestedSplitWorkers = 4;   // env.txt DM_SPLIT_WORKERS=1..4 caps the split's decode threads; DM_PREPARE_REUSE=0 builds without the Prepare cache (test comparisons)
@@ -1096,7 +1099,15 @@ public final class PackService extends Service {
             PackEngine.setenv("DM_SPLIT_TARGETED", "0");
             PackEngine.setenv("DM_SPLIT_SELECTED", "0");
             PackEngine.setenv("DMSH_VK_REQUIRE_ALL", "1");
-            PackEngine.setenv("DMSH_VK_DELTA_FROM", "");
+            // Previously prepared builds of this title can supply individual entries.
+            // The builder checks the game, the full dependency proof and the entry hash.
+            StringBuilder roots = new StringBuilder(new File(pack, "shaders").getPath());
+            File parent = pack.getParentFile();
+            File[] builds = parent == null ? null : parent.listFiles(f -> f.isDirectory()
+                    && !f.equals(pack) && f.getName().startsWith(j.titleId() + "-"));
+            if (builds != null) for (File other : builds)
+                roots.append(File.pathSeparator).append(new File(other, "shaders").getPath());
+            PackEngine.setenv("DMSH_VK_DELTA_FROM", roots.toString());
         }
         if (!j.codeOnly() && !engine.simulated()) {
             File cache = new File(new File(getCacheDir(), "prepare"), splitScan.getName());
@@ -1123,6 +1134,8 @@ public final class PackService extends Service {
                     tool = "dm/gfx/tools/prepare_split.py";
                 }
             } else if (s.equals("shaders")) {
+                File index = new File(getNoBackupFilesDir(), "shader-index/" + j.titleId() + "/" + splitScan.getName() + ".tsv");
+                PackEngine.setenv("DMSH_VK_PREPARE_INDEX", index.getPath());
                 argv = prepend(argv, prepareReuse.equals("1") ? new File(cache, "shaders").getPath() : "", getApplicationInfo().sourceDir);
                 tool = "dm/gfx/tools/prepare_shaders.py";
             } else if (s.equals("rewrite")) {

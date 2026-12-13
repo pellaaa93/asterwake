@@ -139,6 +139,9 @@ int main(void) {
     CHECK(vkpg_slots(2048 + 512, -1, 0, 4) == 2, "512 MiB more: two");
     CHECK(vkpg_slots(6430, -1, 0, 4) == 4, "a fresh start (6.4 GB): the cap");
     CHECK(vkpg_slots(6430, -1, 0, 2) == 2, "DM_VK_PSO_SLOTS=2");
+    CHECK(vkpg_saver_avail(0) == 0, "RAM saver, MemAvailable not known: still not known");
+    CHECK(vkpg_slots(vkpg_saver_avail(3072), -1, 0, 8) == 1 && vkpg_slots(vkpg_saver_avail(4095), -1, 0, 8) == 1, "RAM saver's hold: one up to 4 GB");
+    CHECK(vkpg_slots(vkpg_saver_avail(4096), -1, 0, 8) == 2 && vkpg_slots(vkpg_saver_avail(7400), -1, 0, 8) == 5, "RAM saver's hold: one more for each GB over 3");
     CHECK(vkpg_slots(6430, -1, 0, 0) == 1 && vkpg_slots(6430, -1, 0, -3) == 1, "a cap under 1: one");
     CHECK(vkpg_slots(64000, -1, 0, 99) == VKPG_CAP_MAX, "the cap's own limit");
     CHECK(vkpg_slots(6430, 10616, 65530, 4) == 4, "16 %% of the maps: room for the cap (got %d)", vkpg_slots(6430, 10616, 65530, 4));

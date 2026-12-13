@@ -2,6 +2,8 @@
 
 The game's graphics run on a Vulkan driver: the phone's own Qualcomm driver (**System**) or a custom driver such as Turnip, the open-source Mesa driver for Adreno GPUs. Asterwake is tested with both, on an AYN Thor (Adreno 740). Other drivers may not work. If a game draws wrongly or crashes on one, try the other and say which you used when you report it.
 
+**The default (since 1.1.0):** on a phone with an Adreno 6xx, 7xx or 8xx GPU, every game starts on the Turnip build Asterwake bundles (Turnip c5ef4bd) unless you pick another driver, for every game or for one. Kirby Air Riders starts on the bundled Turnip R3, where its menus look right. Other GPUs, and Adreno 5xx or older, use **System**. A driver you picked yourself stays picked.
+
 ## Which one to use
 
 Per the project's guide and game notes (not every game has been compared on both):

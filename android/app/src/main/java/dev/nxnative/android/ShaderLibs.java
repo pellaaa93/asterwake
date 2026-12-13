@@ -94,6 +94,18 @@ final class ShaderLibs {
      */
     static File playable(File packDir, String titleId, String current, String abi, String compat) { return playable(packDir, titleId, current, abi, compat, false); }
 
+    /** A generated profile names the exact scan for this build. Only accept the library the host
+     * will actually select, and never another update's scan, a partial set or a sampled copy. */
+    static File playableScan(File packDir, String titleId, String current, String abi, String inputs, int total) {
+        if (total <= 0 || inputs == null || !inputs.matches("[0-9a-f]{12}")) return null;
+        File lib = playable(packDir, titleId, current, abi, "", true);
+        if (lib == null || new File(lib.getParentFile(), KEEP_FILE).exists()) return null;
+        Header h = header(lib);
+        if (h == null || !inputs.equals(h.inputs) || h.entryCount != total
+                || !lib.getParentFile().getName().equals("v-" + h.vkChain)) return null;
+        return importProblem(h, lib.length(), titleId, current, abi, "", inputs) == null ? lib : null;
+    }
+
     /** whole: only libraries the host takes as whole ({@link #structureProblem}), as lib_load goes past a damaged one */
     private static File playable(File packDir, String titleId, String current, String abi, String compat, boolean whole) {
         if (abi == null || !abi.matches("[0-9a-f]{12}")) return null;

@@ -28,10 +28,8 @@ final class LayerWatch {
     static final String EXTRA_MAX_BYTES = "max_bytes", EXTRA_PROCS = "procs", EXTRA_WARM_OK = "warm_ok";
     /** The game file and version the packer seeds the layer from at a first start with no library (LayerService.seed) */
     static final String EXTRA_SEED_DUMP = "seed_dump", EXTRA_SEED_VERSION = "seed_version";
-    /** The kept library's folder (a sample kept it: ShaderLibs.kept) the service's builds leave the verification of to verify runs, and whether this run is one (shader_layer.py --kept, --verify) */
-    static final String EXTRA_KEPT = "kept", EXTRA_VERIFY = "verify";
-    /** A verify run starts not before the game has run this long (the verification is the background's: after the picture has settled), then back to back while the phone is calm (LayerGuard.verifyDue) */
-    static final long VERIFY_AFTER_MS = LayerGuard.VERIFY_AFTER_MS;
+    /** Missing programs still build during play. The launcher verifies requests covered by the kept library later. */
+    static final String EXTRA_KEPT = "kept";
 
     interface Shown { void show(String text); }
 
@@ -66,10 +64,6 @@ final class LayerWatch {
 
     private File keptFolder;
     private LayerKept kept;
-    private long lastVerify;
-    private volatile int nVerify;
-    private int verifySettled;
-
     /** The library the game plays is one a sample kept (ShaderLibs.kept): the shaders it covers are verified in the background, not counted as missing (LayerKept) */
     void keep(File lib, String titleId) {
         if (work != null) { work.post(() -> keepNow(lib, titleId)); return; }   // the tick reads kept on the work thread
@@ -82,20 +76,20 @@ final class LayerWatch {
         keptFolder = kept == null ? null : lib.getParentFile();
     }
 
-    /** The phone is calm enough for the background's verification: the pace of a game that has run long and has nothing missing (LayerGuard.pace) neither pauses nor notes warmth */
-    static boolean verifyCalm(Context c) {
-        LayerGuard.Pace p = pace(c, 0, Long.MAX_VALUE);
-        return p.pause == null && p.note == null;
+    // The quick sample can run on battery. Comparing all played requests waits for external power.
+    static String checkPause(Context c, boolean idle, boolean running) {
+        android.os.BatteryManager bm = c.getSystemService(android.os.BatteryManager.class);
+        android.os.PowerManager pm = c.getSystemService(android.os.PowerManager.class);
+        boolean charging = bm != null && bm.isCharging();
+        if (!charging && bm != null) {
+            int pct = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            if (pct >= 0 && pct < LayerGuard.BATTERY_MIN) return "battery low";
+        }
+        android.app.ActivityManager.MemoryInfo m = new android.app.ActivityManager.MemoryInfo();
+        c.getSystemService(android.app.ActivityManager.class).getMemoryInfo(m);
+        return LayerGuard.checkPause(idle, running, pm.isInteractive(), pm.isPowerSaveMode(), charging, thermal(c), headroom(c),
+                m.lowMemory, m.availMem, m.threshold);
     }
-
-    /** The phone may take a background job with no game in front (the sampled check, Prepare): only a low battery holds it; a warm, severe or critical phone runs it with one worker (LayerGuard.pace with no uptime) */
-    static boolean backgroundCalm(Context c) { return backgroundPause(c) == null; }
-
-    /** Why a background job with no game in front waits (a low battery), null when it may run: the launcher's line and LayerService's own look at a sampled check use the same rule */
-    static String backgroundPause(Context c) { return pace(c, 0, Long.MAX_VALUE).pause; }
-
-    /** Requests that only verify the kept library's entries, as the last tick saw them (0 without a kept library) */
-    int verifying() { return nVerify; }
 
     int pending() { return nPending; }
     int built() { return nBuilt; }
@@ -201,14 +195,11 @@ final class LayerWatch {
     private void tick() {
         if (!on) return;
         long now = android.os.SystemClock.elapsedRealtime();
-        java.util.Set<String> pend = LayerPending.pending(root, version);
+        java.util.Set<String> all = LayerPending.requested(root);
+        java.util.Set<String> pend = LayerPending.pending(root, version, all);
+        if (kept != null && !pend.isEmpty())
+            pend.removeAll(kept.verifyOnly(new File(root, "req"), all, java.util.Collections.emptySet()));
         int n = pend.size();
-        nVerify = 0;
-        if (kept != null && n > 0) {   // requests only to verify a kept library's entries are not missing shaders: no label, no early build (verify runs below)
-            java.util.Set<String> vo = kept.verifyOnly(new File(root, "req"), LayerPending.requested(root), LayerPending.builtKeys(root, version));
-            vo.retainAll(pend);
-            nVerify = vo.size(); n -= nVerify;
-        }
         if (n > 0) measure(now);
         if (LayerPending.clearStale(root, System.currentTimeMillis())) lastKilled = true;   // (a build marker of a process that is gone: the last run was killed)
         LayerGuard.Pace pace = n > 0 ? pace(ctx, n, now - startedAt) : null;
@@ -245,17 +236,6 @@ final class LayerWatch {
                 }
             }
         } else if (n == 0) { emptyRuns = 0; killedRuns = 0; lastKilled = false; lastSettled = -1; }
-        // The verification of a kept library: only when nothing is missing, the phone is calm (no pause, no warm note) and the game has run a while; a few shaders a run, one worker,
-        // the next a few seconds after the last ended (a minute after one that verified none). With no game open the launcher verifies instead (Ondevice.verifyPump)
-        int vs = nVerify > 0 && n == 0 && keptFolder != null && !busy && now - startedAt >= VERIFY_AFTER_MS ? LayerPending.settled(root, version) : -1;   // (built.tsv read only when a run may be due)
-        if (vs >= 0 && LayerGuard.verifyDue(nVerify, n, busy, now - startedAt, now - lastVerify, lastVerify != 0 && vs <= verifySettled, verifyCalm(ctx))) {
-            lastVerify = now; verifySettled = vs;
-            try {
-                ctx.startService(new Intent().setComponent(new ComponentName(ctx, SERVICE)).putExtra(LayerPending.EXTRA_GAME, titleId).putExtra(LayerPending.EXTRA_ROOT, root.getPath()).putExtra(EXTRA_BUILD, buildKey)
-                        .putExtra(EXTRA_MAX_BYTES, quota).putExtra(EXTRA_PROCS, 1).putExtra(EXTRA_WARM_OK, false).putExtra(EXTRA_KEPT, keptFolder.getPath()).putExtra(EXTRA_VERIFY, true));
-                Native.note("shader layer: " + nVerify + " played shaders of the kept library to verify, the packer is asked for a few");
-            } catch (RuntimeException e) { /* no packer: the library plays as it is */ }
-        }
         Handler w = work;
         if (w != null) w.postDelayed(this::tick, TICK_MS);
     }

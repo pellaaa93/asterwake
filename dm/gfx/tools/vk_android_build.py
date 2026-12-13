@@ -1181,12 +1181,16 @@ if MANIFEST and _out_m:   # a manifest of another key set: only the keys it has 
     print(f'delta: {len(_out_m)} of the {len(keys)} shaders of this build are not in the manifest (another selection): translated, not checked, from {_out_m[0]}', flush=True)
 if MANIFEST and want and len(_in_m) < len(MANIFEST['hashes']):
     print(f'delta: the manifest has {len(MANIFEST["hashes"]) - len(_in_m)} shaders this key list does not build', flush=True)
-if MANIFEST:
-    _cand = delta.reuse_candidates(MANIFEST, keys, heads)
+# Prepare can prove individual outputs locally even for games with no published
+# manifest. A published hash or an explicit "-" always wins over the local index.
+_local = globals().get('PREPARE_HASHES') if not RAW else None
+if MANIFEST or _local:
+    _expected = {'hashes': {**(_local or {}), **(MANIFEST['hashes'] if MANIFEST else {})}}
+    _cand = delta.reuse_candidates(_expected, keys, heads)
     if _cand: stage('looking for shaders the older library already has')
     _libs = older_libraries() if _cand else []
     def _reuse(k):
-        L, ent, errs = delta.find_entry(MANIFEST, k, _libs, zstd)
+        L, ent, errs = delta.find_entry(_expected, k, _libs, zstd)
         if L is None: return k, None, '; '.join(errs) or None, None
         _, e, b, c1, mods = ent
         refl = {'stage': STAGE_OF[k], 'reused': L.version, 'lib': {'entry': delta.zeroed(e).hex(), 'binds': b.hex(), 'c1': c1.hex()}}

@@ -402,9 +402,11 @@ static unsigned relr_apply(module_t *m, uint64_t relr, uint64_t relrsz, uint64_t
 
 // The address a symbol relocation of module m binds to, as Horizon's rtld would with the modules loaded now (forced take-over, then the loaded modules in load order, then HLE / stub).
 // *other: the module's own definition was taken over by an earlier module's; *weak0: an undefined weak symbol nothing defines, bound to 0
+__attribute__((weak)) void *dm_gfx_guest_memcpy(void) { return NULL; }   // the memcpy the game's modules get (vka_mem.c "Fresh writes"); NULL: the SDK's
 static uint64_t bind_sym(module_t *m, const Elf64_Sym *s, int *other, int *weak0) {
     uint64_t v = (uint64_t)force_lookup(m->strtab + s->st_name);
     *other = *weak0 = 0;
+    if (!v && !strcmp(m->strtab + s->st_name, "memcpy") && (v = (uint64_t)dm_gfx_guest_memcpy())) return v;
     // Symbols the module defines itself are also looked up globally in load order (the ELF default; Horizon's rtld does the same): the definition of an earlier-loaded module overrides a later one; only local / non-default visibility binds to itself.
     // Engage's main defines its own operator new / delete (Unity's memory manager) and sdk has a copy too (forwarding to malloc / free): previously sdk bound its own delete,
     // so blocks from main's new were freed by sdk's libc++ string code into the SDK heap, and CentralHeap::Free reported NotNMallocPtr

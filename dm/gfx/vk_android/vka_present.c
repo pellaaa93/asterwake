@@ -761,7 +761,7 @@ static void window_take(void) {   // g_pmu held
 }
 
 // ---------- The present queue ----------
-typedef struct { tex_t t; double period; int crop[4], has_crop; uint64_t ticket, fence; vka_img *src; double hold; int fit_w, fit_h, first; } pq_item;   // src, hold: a generated frame (vka_framegen.c); fit_w, fit_h: the size it is placed by (its game frame's crop), 0 = its own; first: a game frame's first image
+typedef struct { tex_t t; double period; int crop[4], has_crop; uint64_t ticket, fence; vka_img *window, *src; double hold; int fit_w, fit_h, first; } pq_item;   // src, hold: a generated frame (vka_framegen.c); fit_w, fit_h: the size it is placed by (its game frame's crop), 0 = its own; first: a game frame's first image
 static pq_item g_pq[PQ];
 static uint64_t g_pq_in, g_pq_read, g_pq_done, g_pq_fill;   // tickets: reserved, taken by the present thread, shown; filled (a ticket is reserved by the game's present, filled when the replay reaches it: vka_worker.c)
 
@@ -887,7 +887,7 @@ static int present_one(const pq_item *it) {
     if (!g_surf || vka_hung()) return 0;
     { static int rw = -1; int w = rot_wanted(); if (rw >= 0 && w != rw) { VLOG("DM_VK_PRETRANSFORM=%d: new swapchain", w); g_recreate = 1; } rw = w; }
     if (!g_swap || g_recreate) { if (g_swap) { swap_destroy(0); } if (!swap_create()) return 0; }
-    vka_img *im = it->src ? vka_tex_ref(it->src) : vka_tex_acquire(it->t.serial);
+    vka_img *im = vka_tex_ref(it->src ? it->src : it->window);
     g_pfmt = present_fmt(it, im); int ownfmt = im && g_pfmt != raw_unorm_twin(im->f.vk);   // a view in the window texture's format: sampled, never blitted (a blit reads the image's format)
     unsigned k = g_fi++ % NFRAME;
     if (!g_fr[k].cb) {
@@ -1085,13 +1085,13 @@ static void *present_main(void *arg) {
     for (;;) {
         while (g_pq_read == g_pq_fill && g_win_ack == g_win_gen) pthread_cond_wait(&g_pcv, &g_pmu);
         if (g_win_ack != g_win_gen) { window_take(); continue; }
-        pq_item it = g_pq[g_pq_read % PQ]; g_pq_read++;
+        pq_item it = g_pq[g_pq_read % PQ]; g_pq[g_pq_read % PQ].window = NULL; g_pq_read++;   // (the reference is ours now: a stale slot never hands it out twice)
         pthread_mutex_unlock(&g_pmu);
         vka_img *gen[VKA_FG_MAX]; double hold = 0, out_period = 0;   // frame generation: the images shown before this frame, each for hold seconds
         // (vka_fg_frame's work starts with a barrier: with DM_VK_PRESENT_ORDER it waits for the frame by the queue's order too, and its submission no longer blocks
         // the queue lock until the frame ends, which held the replay's next submissions back)
         double game_t = g_filled[it.ticket % PRING].n == it.ticket ? g_filled[it.ticket % PRING].ns / 1e9 : 0;
-        int ng = g_surf ? vka_fg_frame(it.t.serial, it.has_crop ? it.crop : NULL, it.period, it.fence && present_order(it.fence) ? 0 : it.fence, (int)it.t.d.format, gen, &hold, &out_period, game_t) : 0;
+        int ng = g_surf ? vka_fg_frame(it.window, it.t.serial, it.has_crop ? it.crop : NULL, it.period, it.fence && present_order(it.fence) ? 0 : it.fence, (int)it.t.d.format, gen, &hold, &out_period, game_t) : 0;
         double game_period = it.period;
         g_fg_on = out_period > 0;
         if (out_period > 0) it.period = out_period;
@@ -1101,6 +1101,7 @@ static void *present_main(void *arg) {
         it.first = !ng;
         it.hold = ng ? hold : game_period;
         int shown = present_one(&it);
+        vka_tex_drop(it.window);   // each submitted reader now holds its own reference through its fence
         if (shown) { dm_guest_frame_tick(); audio_sync_frame(nvn_game_fps()); }   // the game's pace, for its sound (audio_sync.c)
         if (!shown || !V.display_timing) pres_note(it.ticket, shown ? now_ns() / 1e9 : -1);
         vka_fps_note(shown, 0);
@@ -1130,10 +1131,13 @@ uint64_t vka_present_reserve(void) {
 void vka_present_fill(uint64_t tk, const tex_t *t, double period_s, const int crop[4]) {
     vka_layer_poll();   // (a layer the packer made while the game runs: vka_shader.c)
     vka_perf_frame(period_s);
+    // Pin the exact source before replay can prepare another submission. A move
+    // publishes its new handle while recording, before the copy reaches the queue.
+    vka_img *window = vka_tex_acquire(t->serial);
     pthread_mutex_lock(&g_pmu);
-    if (!g_thread_up || tk <= g_pq_fill) { pthread_mutex_unlock(&g_pmu); return; }
+    if (!g_thread_up || tk <= g_pq_fill) { pthread_mutex_unlock(&g_pmu); vka_tex_drop(window); return; }
     pq_item *it = &g_pq[(tk - 1) % PQ];
-    it->t = *t; it->period = period_s; it->has_crop = crop != NULL; if (crop) memcpy(it->crop, crop, sizeof it->crop);
+    it->window = window; it->t = *t; it->period = period_s; it->has_crop = crop != NULL; if (crop) memcpy(it->crop, crop, sizeof it->crop);
     // The last submission handed to the queue, not the last fence reserved: a submission another thread is still recording (its fence taken at the top of mtl_sub_commit) would
     // be queued after this copy, which then waits for it forever (a wait-before-signal on one queue). On the Adreno 840 phone that froze the queue while the first level loaded
     // (fence N+2 never reached at N, android-perf c1ff15fa, three runs), and the compositor waiting on the frame restarted the system server

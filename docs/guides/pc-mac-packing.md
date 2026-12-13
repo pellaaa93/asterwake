@@ -51,6 +51,54 @@ Export pack…)** takes a pack exported from another phone ([Packs and app updat
 
 The app also offers **Use an existing pack…** in the same question: it uses a pack folder where it is, without copying.
 
+## Play from an NXFormat archive on Android
+
+**Performance** and **Storage · NX** show a suggestion for an eligible NUP. The app checks compression in
+the active version’s game data without decoding any assets. When a compressed file expands to at least 64 MiB,
+the default NUP reader can write it to a temporary file. NX may help with small reads from that file.
+Original uncompressed data is already directly readable. The suggestion never converts a game or changes its source.
+It does not measure load times, frame rate or RAM.
+
+Switching tabs on the same game reuses the result. Asterwake remembers the assessment across restarts.
+Reopening the game page checks the original archive header, pack version and build details. For on-disk
+games it also checks neighboring archive names, sizes and modification times in case an update changed.
+If those inputs change, Asterwake checks the index again. Playback still validates the selected files independently.
+
+Open the game page and select **Storage · NX → Convert to NX on this device**. This works for a prepared single-program game with a readable NUP, including one added with the Android file picker. Keep the app open during conversion. It needs room for the
+archive and temporary files. Once the new archive passes validation, the card switches to it without rebuilding the pack.
+The Play button shows the selected format on wide screens. On phones, look under the game title.
+Switch between **Original format** and **NX** at the top of **Storage · NX**. The choice is saved for that game.
+The conversion button stays hidden while the game has an NX archive, even when you play from NUP.
+**Manage NX archive…** lets you choose a different archive or remove the selection. Removing the selection deletes
+the app-created copy. An archive you supplied stays on disk.
+
+On a computer, convert the NUP with
+[NXConvert](https://github.com/fab918/nxformat/releases):
+
+```sh
+nxconvert pack-nup Game.nup Game.nx --platform switch2 --no-trail
+```
+
+Keep the original game on its existing card. Open **Storage → Game data source → Choose NX archive…** and select
+the converted file. Asterwake checks the version, module build IDs, and any game-specific RomFS markers before it
+uses the archive. At launch the
+game reads RomFS directly from NX. The compiled pack, saves, and any add-ons linked from the original game still
+use the card's existing paths. Keep the original available. **Prepare again** uses the original game files
+if the pack needs rebuilding. Archives need materialized RomFS
+and ExeFS paths, as made by `pack-nup` or `pack-tree`.
+
+## Import an NXFormat archive
+
+To use your own decrypted `.nx` archive, install the NXConvert CLI (1.0.4 or later) and put `nxconvert` on your PATH.
+Keep enough free space for the extracted game. [NXConvert releases](https://github.com/fab918/nxformat/releases)
+
+```sh
+python3 scripts/import_nx.py /path/to/Game.nx /path/to/Game
+```
+
+Use a new output folder. An archive with several applications produces one dump folder for each application under it.
+Select the resulting dump in the desktop packer, or copy it to the phone and select it in **Add game**.
+
 ## If it fails
 
 - The window's log and its tool check say what is missing. `scripts/bananative.command check` (or

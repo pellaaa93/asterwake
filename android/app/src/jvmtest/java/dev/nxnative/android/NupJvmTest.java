@@ -142,6 +142,7 @@ public final class NupJvmTest {
         dump(d);
         File raw = pack(repo, d, new File(t, "game-raw.nup"), "python3", true);
         reader(raw, d, true);
+        nxAdvice(raw, t);
         damage(raw, t);
         if (args.length > 2) {
             File z = pack(repo, d, new File(t, "game-zstd.nup"), args[2], false);
@@ -240,6 +241,10 @@ public final class NupJvmTest {
         for (int v = 0; v < 2; v++) {
             Nup.Pkg p = v == 0 ? x.base() : up;
             File pd = new File(d, vers[v]);
+            long largest = x.largestCompressedRomfs(p);
+            check(largest == (raw ? 0 : 1_500_000), tag + p.selector() + " compressed RomFS size");
+            check(x.largestCompressedRomfs(p) == largest, tag + "cached recommendation");
+            check(x.largestCompressedRomfs(null) < 0, tag + "cannot suggest for a missing package");
             for (String f : new String[] {"exefs/main", "exefs/sdk", "exefs/main.npdm", "exefs/rtld", "romfs/empty.bin", "romfs/Pack/Actor/a.szs", "romfs/Pack/Actor/b.txt",
                     "romfs/Pack/zeros.bin", "romfs/System/mixed.bin", "romfs/日本.dat"}) {
                 Nup.Node node = x.lookup(p, f);
@@ -287,6 +292,29 @@ public final class NupJvmTest {
     }
 
     /** A damaged copy is refused: a TOC byte (its SHA-256), the size, the magic; a damaged file is refused when read whole */
+    static void nxAdvice(File raw, File t) throws Exception {
+        // Change only the advertised compression/length in the update and the add-on.
+        // Reading a payload as compressed data would fail. The hint needs only the verified index.
+        Nup n = Nup.open(raw);
+        byte[] b = bytes(raw);
+        java.nio.ByteBuffer buf = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (Nup.Pkg p : n.packages) {
+            if (p.kind == Nup.BASE) continue;
+            Nup.Node file = n.lookup(p, p.kind == Nup.UPDATE ? "romfs/Pack/Actor/b.txt" : "romfs/dlc.bin");
+            int record = (int) (n.tocOffset + 0x30 + 0x40 * n.packages.size() + 0x18 * n.dirCount + 0x50 * file.index);
+            buf.putLong(record + 8, (p.kind == Nup.UPDATE ? 64L : 512L) << 20);
+            b[record + 0x40] = 1;
+        }
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        digest.update(b, (int) n.tocOffset, (int) n.tocSize);
+        System.arraycopy(digest.digest(), 0, b, 0x18, 32);
+        File f = new File(t, "hint.nup");
+        Files.write(f.toPath(), b);
+        Nup hint = Nup.open(f);
+        check(hint.largestCompressedRomfs(hint.base()) == 0, "the base is raw despite a compressed update");
+        check(hint.largestCompressedRomfs(hint.newest()) == (64L << 20), "only the selected update counts, not DLC");
+    }
+
     static void damage(File raw, File t) throws IOException {
         byte[] b = bytes(raw);
         File c = new File(t, "damaged.nup");

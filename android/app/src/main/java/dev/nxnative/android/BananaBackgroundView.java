@@ -23,6 +23,8 @@ public final class BananaBackgroundView extends View implements Choreographer.Fr
     private static final long POP_MS = 260, RESPAWN_MS = 5000, GROW_MS = 380;   // a burst star flies apart, stays away 5 s, then fades back in
     private static final int SPARKS = 8;                                          // square sparks flying out of a burst
     private static final long MIN_FRAME_NS = 15_000_000L;                         // at most ~60 redraws a second on 90 / 120 Hz panels
+    private static final long IDLE_FRAME_MS = 32;   // slow drift can skip display frames, taps still animate at full speed
+    private long burstUntil;
     private static final float PIXEL_DP = 2f;                                     // one star pixel
     private static final float JITTER = 0.18f;                                    // how far a star sits off its cell's centre, in cell sizes (at most ~28 dp, inside HIT_DP)
     private static final double TWINKLE_S = 4.8, SHOOT_EVERY_S = 9, SHOOT_S = 1.25;
@@ -102,7 +104,8 @@ public final class BananaBackgroundView extends View implements Choreographer.Fr
             invalidate();
         }
         posted = true;
-        Choreographer.getInstance().postFrameCallback(this);
+        if (SystemClock.uptimeMillis() < burstUntil) Choreographer.getInstance().postFrameCallback(this);
+        else Choreographer.getInstance().postFrameCallbackDelayed(this, IDLE_FRAME_MS);
     }
 
     @Override protected void onAttachedToWindow() {
@@ -132,6 +135,7 @@ public final class BananaBackgroundView extends View implements Choreographer.Fr
         Long at = popped.get(k);
         if (at != null && now - at < RESPAWN_MS + GROW_MS) return false;
         popped.put(k, now);
+        burstUntil = now + POP_MS;
         invalidate();
         if (!running()) postInvalidateDelayed(RESPAWN_MS + GROW_MS);   // a still picture: the star comes back without an animation
         if (onPop != null) onPop.run();

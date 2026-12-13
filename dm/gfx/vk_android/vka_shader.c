@@ -420,7 +420,7 @@ static VkResult VKAPI_CALL csm_rl(VkDevice d, const VkShaderModuleCreateInfo *ci
 static _Atomic uint64_t g_mod_made, g_mod_freed;
 static VkResult VKAPI_CALL csm_pfb(VkDevice d, const VkShaderModuleCreateInfo *ci, const VkAllocationCallbacks *a, VkShaderModule *m) {
     VkResult r = csm_rl(d, ci, a, m);
-    if (!r) atomic_fetch_add_explicit(&g_mod_made, 1, memory_order_relaxed);
+    if (!r && d == V.dev) atomic_fetch_add_explicit(&g_mod_made, 1, memory_order_relaxed);
     return r;
 }
 void vka_shader_mod_stats(uint64_t *made, uint64_t *freed) { *made = atomic_load(&g_mod_made); *freed = atomic_load(&g_mod_freed); }
@@ -611,7 +611,7 @@ static uint32_t *lib_words(const vka_shlib *L, const dmsh_vk_entry *e, const dms
     }
     return w;
 }
-static VkShaderModule spv_module_(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn, uint8_t *fcomp, dmsh_vk_bind *legacy, dmsh_vk_entry *vin, int deferred) {
+static VkShaderModule spv_module_(VkDevice dev, const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn, uint8_t *fcomp, dmsh_vk_bind *legacy, dmsh_vk_entry *vin, int deferred) {
     if (deferred && !legacy && !fcomp && !vin) return VK_NULL_HANDLE;
     size_t nb = 0; uint32_t *w = lib_words(L, e, m, &nb, err, errn);
     if (!w) { *why = err; return VK_NULL_HANDLE; }
@@ -630,12 +630,22 @@ static VkShaderModule spv_module_(const vka_shlib *L, const dmsh_vk_entry *e, co
     if (deferred) { free(w); return VK_NULL_HANDLE; }
     prep_words(e, key, &w, &nb);
     VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = nb, .pCode = w};
-    VkShaderModule mod = VK_NULL_HANDLE; VkResult r = vk.vkCreateShaderModule(V.dev, &ci, NULL, &mod);
+    VkShaderModule mod = VK_NULL_HANDLE; VkResult r = vk.vkCreateShaderModule(dev, &ci, NULL, &mod);
     free(w);
     if (r) { snprintf(err, errn, "vkCreateShaderModule %d (variant %u of %016llx)", r, m->variant, (unsigned long long)key); *why = err; return VK_NULL_HANDLE; }
     return mod;
 }
-static VkShaderModule spv_module(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn) { return spv_module_(L, e, m, key, why, err, errn, NULL, NULL, NULL, 0); }
+static VkShaderModule spv_module(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, uint64_t key, const char **why, char *err, size_t errn) { return spv_module_(V.dev, L, e, m, key, why, err, errn, NULL, NULL, NULL, 0); }
+// An unslotted module on the compiler device. Use the same variant, SPIR-V edits and
+// module hooks as the dispatch. A refusal leaves the import record incomplete.
+VkShaderModule vka_hold_module(VkDevice dev, vka_shader *cs) {
+    const dmsh_vk_module *m = vka_shlib_module(cs->lib, cs->e, cs_variant(cs));
+    if (!m) return VK_NULL_HANDLE;
+    const char *why = NULL; char err[256];
+    VkShaderModule mod = spv_module_(dev, cs->lib, cs->e, m, cs->key, &why, err, sizeof err, NULL, NULL, NULL, 0);
+    if (!mod) VRED_ONCE("hold compute module: %s", why);
+    return mod;
+}
 // An instanced variant (vka_draw.c's instanced runs): the base module with the uniform block at `binding` read at data[i + d] (vka_spv_instance), made from the
 // library's SPIR-V; the caller caches it. VK_NULL_HANDLE (the reason logged a few times) when the shader cannot take it
 VkShaderModule vka_shader_inst_module(vka_shader *s, uint32_t binding, uint32_t loc) {
@@ -994,8 +1004,8 @@ static vka_shader *make_new(const vka_shlib *L, uint64_t key, int private_parent
         memset(s->fcomp, 0xf, sizeof s->fcomp);
         // No module yet for a task / mesh shader drawn through compute (converted at first draw, with the same binding records), nor, with modules given back after
         // their builds (rel_on), for any shader: its first pipeline build makes it (vka_shader_module), so a shader that is resolved and never built holds none
-        int deferred = (V.memu && (e->stage == DMSH_VK_STAGE_TS || e->stage == DMSH_VK_STAGE_MS)) || rel_on();
-        if (m) s->mods[DMSH_VK_MOD_BASE] = spv_module_(L, e, m, key, &why, err, sizeof err,
+        int deferred = (private_parent && e->stage == DMSH_VK_STAGE_CS) || (V.memu && (e->stage == DMSH_VK_STAGE_TS || e->stage == DMSH_VK_STAGE_MS)) || rel_on();
+        if (m) s->mods[DMSH_VK_MOD_BASE] = spv_module_(V.dev, L, e, m, key, &why, err, sizeof err,
             e->stage == DMSH_VK_STAGE_FS && VKA_ENV("DM_VK_FOUT_COMPS", 1) ? s->fcomp : NULL, mixed ? legacy : NULL, vin, deferred);
         if (legacy) vka_texel_bindings(legacy, e->bind_count, legacy);  // after mixed-handle recovery, which uses the sampler metadata
         if (!why && e->stage == DMSH_VK_STAGE_GS && VKA_ENV("DM_VK_GS_CLAIM", 1)) {   // memory writes: made once per primitive (vka_spv_gs_claim)
@@ -1012,6 +1022,20 @@ static vka_shader *make_new(const vka_shlib *L, uint64_t key, int private_parent
         s->bad = 1;
         static _Atomic int n; if (!g_trial && atomic_fetch_add(&n, 1) < 64) VRED("shader %016llx (%s): %s; its draws are skipped", (unsigned long long)key, e ? stage_name(e->stage) : "?", why);
     }
+    return s;
+}
+vka_shader *vka_shader_loaded(uint64_t key) {
+    pthread_mutex_lock(&g_mu);
+    shent *h = sh_find(key, &g_lib, 0);
+    vka_shader *s = h ? h->sh : NULL;
+    pthread_mutex_unlock(&g_mu);
+    return s;
+}
+// The import list names the prepared library itself. Resolve binding corrections
+// without a game module, constant buffer or an entry in the game's shader table.
+vka_shader *vka_hold_shader(uint64_t key) {
+    vka_shader *s = make_new(&g_lib, key, 1);
+    if (s && s->bad) { free(s); return NULL; }
     return s;
 }
 // s into the table under (key, tag, ch), unless another thread put one there meanwhile: then s is undone and that one returned. own: s's own library (a layer shader's), freed with s
@@ -1145,7 +1169,7 @@ static int import_has_room(void) {
     if (f) fclose(f);
     int max = 0, maps = plat_maps_count(&max);
     // Import has no waiting frame: leave the same memory reserve as background prewarm.
-    return kb >= (unsigned long long)VKA_ENV("DM_VK_PREWARM_MEM_MB", 2048) * 1024 && max > 0 && maps < max * 3 / 4;
+    return kb >= (unsigned long long)VKA_ENV("DM_VK_PREWARM_MEM_MB", 2048) * 1024 && max > 0 && maps < max / 2;   // (half: one compile on Qualcomm's took 58,000 of 65,530, vka_pwbusy.h)
 }
 // Publish the cursor only after the corresponding driver cache is durable. The play
 // lease may end this process between any two shaders, including during a checkpoint.
@@ -1153,6 +1177,20 @@ static int compute_cursor_save(const char *path, uint64_t id, unsigned done, uns
     char record[120];
     int n = snprintf(record, sizeof record, "1 %016llx %u %u %u\n", (unsigned long long)id, done, total, skipped);
     return vka_cache_replace(path, record, (size_t)n) != 0;
+}
+
+// Both the offline importer and the hold count compute entries in library order.
+static unsigned compute_cursor_read(const char *path, uint64_t identity, unsigned total, unsigned *skipped) {
+    *skipped = 0;
+    FILE *mark = path ? fopen(path, "r") : NULL;
+    if (!mark) return 0;
+    unsigned long long id; unsigned done, count, unused;
+    int valid = fscanf(mark, "1 %llx %u %u %u", &id, &done, &count, &unused) == 4 &&
+                id == identity && count == total && done <= total && unused <= done;
+    fclose(mark);
+    if (!valid) return 0;
+    *skipped = unused;
+    return done;
 }
 
 __attribute__((visibility("default"))) int nxhost_vk_prepare_compute(void) {
@@ -1163,16 +1201,8 @@ __attribute__((visibility("default"))) int nxhost_vk_prepare_compute(void) {
     const char *progress = getenv("DM_VK_IMPORT_PROGRESS");
     int accepted;
     uint64_t identity = vka_compute_cache_id(&accepted);
-    unsigned resume = 0, ordinal = 0;
-    FILE *mark = accepted && progress ? fopen(progress, "r") : NULL;
-    if (mark) {
-        unsigned long long id; unsigned done, count, unused;
-        if (fscanf(mark, "1 %llx %u %u %u", &id, &done, &count, &unused) == 4 &&
-                id == identity && count == total && done <= total && unused <= done) {
-            resume = done; skipped = unused; made = done - unused;
-        }
-        fclose(mark);
-    }
+    unsigned resume = compute_cursor_read(accepted ? progress : NULL, identity, total, &skipped), ordinal = 0;
+    made = resume - skipped;
     if (progress && !compute_cursor_save(progress, identity, resume, total, skipped)) return -3;
     VLOGQ(pso, "import GPU preparation: starting at %u/%u verified compute pipelines", resume, total);
     for (unsigned i = 0; i < g_lib.h->entry_count; i++) {
@@ -1181,7 +1211,10 @@ __attribute__((visibility("default"))) int nxhost_vk_prepare_compute(void) {
         if (!import_has_room()) { partial = 1; break; }
         vka_shader *sh[VKA_NSTAGE] = {0}; sh[5] = vka_shader_make(&g_lib, e->key);
         vka_layout layout;
-        int result = sh[5] && vka_layout_of(sh, 1, &layout) ? vka_prepare_compute_pipeline(sh[5], &layout) : -1;
+        // A driver's compiler can end this process on one shader (std::bad_alloc past vm.max_map_count on Qualcomm's, issue 28), and a retry met the same one again.
+        // Its key is noted before the compile (vka_pwbusy.h); the next start finds it and leaves that shader to play
+        int result = sh[5] && vka_layout_of(sh, 1, &layout) ? 1 : -1;
+        if (result > 0 && (result = vka_pso_prep_begin(e->key)) > 0) { result = vka_prepare_compute_pipeline(sh[5], &layout); vka_pso_prep_end(e->key); }
         if (result > 0) made++;
         else if (result < 0) failed++;
         else skipped++;
@@ -1199,31 +1232,25 @@ __attribute__((visibility("default"))) int nxhost_vk_prepare_compute(void) {
     vka_compute_report_log();
     return failed ? -2 : !saved ? -3 : partial ? 1 : 0;
 }
-// For the boot hold's compute pass (vka_pso.c hold_compute): the library's compute entries in order (malloc'd), unless no record is asked for (DM_VK_IMPORT_PROGRESS) or it
-// already says every one is made for this driver and cache; 0 = nothing to do
-unsigned vka_compute_pass_list(uint64_t **keys) {
+// For the boot hold's compute pass: return only the suffix the accepted cache has yet to cover.
+unsigned vka_compute_pass_list(uint64_t **keys, unsigned *resume, unsigned *skipped) {
     const char *progress = getenv("DM_VK_IMPORT_PROGRESS");
     if (!progress || !*progress || !lib_ready() || g_lib_empty) return 0;
     unsigned total = 0, n = 0;
     for (unsigned i = 0; i < g_lib.h->entry_count; i++) total += g_lib.ent[i].stage == DMSH_VK_STAGE_CS;
     int accepted; uint64_t identity = vka_compute_cache_id(&accepted);
-    FILE *mark = accepted ? fopen(progress, "r") : NULL;
-    if (mark) {
-        unsigned long long id; unsigned done, count, unused;
-        int whole = fscanf(mark, "1 %llx %u %u %u", &id, &done, &count, &unused) == 4 && id == identity && count == total && done == total && unused <= done;
-        fclose(mark);
-        if (whole) return 0;
-    }
-    if (!total || !(*keys = malloc(total * sizeof **keys))) return 0;
-    for (unsigned i = 0; i < g_lib.h->entry_count; i++) if (g_lib.ent[i].stage == DMSH_VK_STAGE_CS) (*keys)[n++] = g_lib.ent[i].key;
+    *resume = compute_cursor_read(accepted ? progress : NULL, identity, total, skipped);
+    if (*resume == total || !(*keys = malloc((total - *resume) * sizeof **keys))) return 0;
+    unsigned ordinal = 0;
+    for (unsigned i = 0; i < g_lib.h->entry_count; i++)
+        if (g_lib.ent[i].stage == DMSH_VK_STAGE_CS && ++ordinal > *resume) (*keys)[n++] = g_lib.ent[i].key;
     return n;
 }
-// After the hold made every one (none failed, skipped: this renderer's unused ones): the record complete, once the cache holding them is durable; 1 = written
-int vka_compute_pass_done(unsigned total, unsigned skipped) {
+int vka_compute_pass_done(unsigned done, unsigned total, unsigned skipped) {
     const char *progress = getenv("DM_VK_IMPORT_PROGRESS"); int accepted;
-    if (!progress || !vka_pso_checkpoint()) return 0;
+    if (!progress) return 0;
     uint64_t identity = vka_compute_cache_id(&accepted);
-    return accepted && compute_cursor_save(progress, identity, total, total, skipped);
+    return accepted && compute_cursor_save(progress, identity, done, total, skipped);
 }
 
 // ---------- Programs ----------

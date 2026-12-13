@@ -182,7 +182,31 @@ static void nup_tests(const char *root) {
         snprintf(spec, sizeof spec, "fd:%d/Game Name.nup:update/65536/romfs", fd); setenv("DM_ROMFS", spec, 1); g_nmnt = 0;
         CHECK(h_fs_MountRom("rom", NULL, 0) == RES_OK && read_fs("rom:/data/a", got, sizeof got) && !strcmp(got, "HELLO"), "fd:<n>/<name>.nup:update/65536/romfs mounts that update");
         CHECK(read_fs("rom:/data/z", got, sizeof got) && !memcmp(got, want, 102000), "a zstd file reads through the descriptor");
+        uint64_t opens = atomic_load(&g_fst_open_n), reads = atomic_load(&g_fst_read_n);
+        FILE *saved_log = g_fslog;
+        g_fslog = tmpfile();
+        CHECK(h_fs_MountRom("other", NULL, 0) == RES_OK && g_nmnt == 2 && g_mnt[1].img == g_mnt[0].img &&
+              read_fs("other:/data/z", got, sizeof got) && !memcmp(got, want, 102000) &&
+              ((nup_aux *)g_mnt[0].img->aux)->ndec == 1, "two names of the same descriptor and version share the index and decoded bytes");
+        CHECK(atomic_load(&g_fst_open_n) == opens + 1 && atomic_load(&g_fst_read_n) == reads + 1,
+              "the archive open and compressed read are each metered once");
+        char row[256];
+        if (g_fslog) rewind(g_fslog);
+        CHECK(g_fslog && fgets(row, sizeof row, g_fslog) && strstr(row, "\tother:/data/z\t0\t102000\t") &&
+              !fgets(row, sizeof row, g_fslog), "one trace row names the alias used for a compressed read");
+        if (g_fslog) fclose(g_fslog);
+        g_fslog = saved_log;
+        snprintf(spec, sizeof spec, "fd:%d/Game Name.nup:base", fd); setenv("DM_ROMFS_PROGRAM_1", spec, 1);
+        CHECK(h_fs_MountRomIdx("base", 1, NULL, 0) == RES_OK && g_mnt[2].img != g_mnt[0].img &&
+              read_fs("base:/data/a", got, sizeof got) && !strcmp(got, "hello"), "another selector on the same descriptor has its own index");
+        unsetenv("DM_ROMFS_PROGRAM_1");
         CHECK(lseek(fd, 0, SEEK_CUR) == 0, "the descriptor's own position is not moved (pread of a duplicate)");
+        char copy[1100]; snprintf(copy, sizeof copy, "%s/copy.nup", root); nup_write(copy, b, n);
+        int replacement = open(copy, O_RDONLY);
+        CHECK(replacement >= 0 && dup2(replacement, fd) == fd && h_fs_MountRom("new", NULL, 0) == RES_OK &&
+              g_mnt[3].img != g_mnt[0].img && read_fs("new:/data/a", got, sizeof got) && !strcmp(got, "HELLO"),
+              "a descriptor number reused for another file opens a separate image");
+        if (replacement >= 0) close(replacement);
         g_nmnt = 0;
         {   char aocd[1100], ln[1200], tgt[64]; snprintf(aocd, sizeof aocd, "%s/aocfd", root); mkdir(aocd, 0755);
             snprintf(ln, sizeof ln, "%s/1.nup", aocd); unlink(ln); snprintf(tgt, sizeof tgt, "fd:%d/Game Name.nup", fd);

@@ -8,3 +8,9 @@ static inline uint64_t vkhw_note(vkhw *h, uint64_t now, uint64_t win, uint64_t v
     if (v > h->hw[0]) h->hw[0] = v;
     return h->hw[0] > h->hw[1] ? h->hw[0] : h->hw[1];
 }
+// Only for a block whose fence has passed. The pressure cap can shrink the usual allowance, never enlarge it.
+static inline int vkhw_keep(uint64_t idle, uint64_t size, uint64_t room, int cap_mb) {
+    uint64_t after = idle + size;
+    if (cap_mb >= 0 && after > ((uint64_t)cap_mb << 20)) return 0;
+    return after <= room || (size <= (16u << 20) && after <= (64u << 20));
+}

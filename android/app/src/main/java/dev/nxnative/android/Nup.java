@@ -12,6 +12,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,6 +52,7 @@ final class Nup {
         final int index, kind, flags;
         final long titleId, version, rootDir, exefsDir, romfsDir;
         long metaOffset, metaSize;   // where its meta block is (icon, name, version...), 0 if it has none
+        private long compressedMax = -1;   // Only the summary lives as long as this verified archive.
 
         Pkg(int index, long titleId, long rootDir, long exefsDir, long romfsDir, long version, int kind, int flags) {
             this.index = index;
@@ -453,6 +455,61 @@ final class Nup {
         byte[] b = new byte[n];
         r.read(tocOffset + off, b, 0, n);
         return b;
+    }
+
+    /** Inspect just the selected RomFS, without decoding assets or building a second tree of names.
+     * A negative result means no assessment. Bound scratch memory even for a malformed or very large table. */
+    synchronized long largestCompressedRomfs(Pkg p) throws IOException {
+        if (p == null || p.romfsDir == NONE || synth != null) return -1;
+        if (p.compressedMax >= 0) return p.compressedMax;
+        long links = poolOff - offKids;
+        if (links < 0 || links > (8L << 20) || dirCount > 262144 || fileCount > 8388608) return -1;
+        try (Source r = source(file)) {
+            if (!identity.equals(r.key)) return -1;
+            byte[] dirs = toc(r, offDir, (int) (offFile - offDir));
+            byte[] children = toc(r, offKids, (int) links);
+            BitSet visited = new BitSet();
+            BitSet files = new BitSet();
+            int[] todo = new int[(int) dirCount];
+            int count = 1;
+            long remaining = links / 4;
+            todo[0] = (int) p.romfsDir;
+            visited.set(todo[0]);
+            for (int i = 0; i < count; i++) {
+                int at = todo[i] * 0x18;
+                long first = u32(dirs, at + 8), end = first + u32(dirs, at + 12);
+                remaining -= end - first;
+                if (end > links / 4 || remaining < 0) return -1;
+                for (int k = (int) first; k < end; k++) {
+                    long child = u32(children, 4 * k);
+                    if (child >= dirCount + fileCount) return -1;
+                    if (child >= dirCount) files.set((int) (child - dirCount));
+                    else {
+                        int d = (int) child;
+                        if (visited.get(d)) return -1;
+                        visited.set(d);
+                        todo[count++] = d;
+                    }
+                }
+            }
+            if (files.isEmpty()) return -1;
+            long largest = 0;
+            // Read file records in batches. A picked archive may live behind a document provider.
+            byte[] page = new byte[0x50 * 512];
+            int first = -512;
+            for (int i = files.nextSetBit(0); i >= 0; i = files.nextSetBit(i + 1)) {
+                if (i >= first + 512) {
+                    first = i;
+                    r.read(tocOffset + offFile + 0x50L * i, page, 0, (int) Math.min(512, fileCount - i) * 0x50);
+                }
+                int at = (i - first) * 0x50;
+                int codec = page[at + 0x40] & 0xff;
+                long size = u64(page, at + 8);
+                if (codec > 1 || size < 0) return -1;
+                if (codec == 1) largest = Math.max(largest, size);
+            }
+            return p.compressedMax = largest;
+        }
     }
 
     /** A directory's entries */

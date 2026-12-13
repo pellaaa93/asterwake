@@ -25,11 +25,9 @@ def nxLive = providers.gradleProperty('nxLive').getOrElse('false') == 'true'
 def thorDriverPath = providers.gradleProperty('nxThorDriver').orElse(providers.environmentVariable('NX_THOR_DRIVER')).getOrNull()
 if (nxLive && !thorDriverPath) throw new GradleException('Set nxThorDriver or NX_THOR_DRIVER to the pinned Turnip zip in ASTERWAKE.md')
 if (thorDriverPath && !file(thorDriverPath).isFile()) throw new GradleException('The requested Thor driver archive is missing.')
-// Optional Turnip builds bundled beside it for every game's driver picker (android/tools/thor-turnip/build.sh plain|oq|sparse, and the r3 release): -PnxThorDriverPlain, -PnxThorDriverOq, -PnxThorDriverSparse, -PnxThorDriverR3 = the zip,
-// checked against its pinned SHA-256; the app installs each as assets/thor/turnip-<kind>.zip (ThorProfile.ensureBundled)
-def thorExtras = [plain: [providers.gradleProperty('nxThorDriverPlain').getOrNull(), 'e77e8bbf472c57947028bb1f10ddea793e877b1b38cfc46098226f673e988d0a'],   // Mesa 944ddb8 as it is
-                  oq: [providers.gradleProperty('nxThorDriverOq').getOrNull(), '7b1822f42529c08ac685ecc31fe6acd85955f7a43989f70e863519eaffd92632'],   // the patched build without occlusion query waits, pipeline cache entries made on first use
-                  sparse: [providers.gradleProperty('nxThorDriverSparse').getOrNull(), '9bf3280665b263e01e1ad30a5d8f635ee1849dd59d7e951a9978c3708b8408c9'],   // the patched build with sparse residency images on the A740
+// Optional Turnip builds bundled beside it for every game's driver picker (the one before it, android/tools/thor-turnip/build.sh oq, as the backup; the r3 release, Kirby
+// Air Riders' default): -PnxThorDriverOq, -PnxThorDriverR3, each checked against its pinned SHA-256; the app installs each as assets/thor/turnip-<kind>.zip (ThorProfile.ensureBundled)
+def thorExtras = [oq: [providers.gradleProperty('nxThorDriverOq').getOrNull(), '7b1822f42529c08ac685ecc31fe6acd85955f7a43989f70e863519eaffd92632'],   // the patched build without occlusion query waits, pipeline cache entries made on first use
                   r3: [providers.gradleProperty('nxThorDriverR3').getOrNull(), '0a2b0c3dde4a4fdc69ddb45d2e1703dd290850461a962fa29442045011d8ea73']].findAll { it.value[0] }   // Turnip v27.0.0-20261117-r3 (Mesa 01638af, libvulkan_freedreno.so and meta.json zipped as released): Kirby's default
 if (thorExtras && !thorDriverPath) throw new GradleException('The extra Thor drivers are bundled beside nxThorDriver: set it too')
 thorExtras.each { kind, v -> if (!file(v[0]).isFile()) throw new GradleException("The requested $kind Thor driver archive is missing.") }
@@ -255,6 +253,7 @@ def cheatsOf = { String game -> tsvRows(game, 'cheats').isEmpty() ? '' : '1' }
 def timeOfDayOf = { String game -> tsvRows(game, 'time_of_day').any { it.size() > 1 && it[1].trim() == '1' } ? '1' : '' }   // the Game tab's Time of day row only for profiles whose day/night cycle follows the user clock
 def handheldOf = { String game -> tsvRows(game, 'op_mode').any { it.size() > 1 && it[1].trim() == 'handheld' } ? '1' : '' }   // a profile that starts the game in handheld mode: Console mode's default (Profile.handheld)
 def fpsProfileCapsOf = { String game -> tsvRows(game, 'fps_profile_caps').collect { it[1].trim() }.join() }   // the frame rates the game's own timing plan offers (fps_profile_caps, game.py fps_profile): Profile column 32
+def ramSaverOf = { String game -> tsvRows(game, 'ram_saver').any { it.size() > 1 && it[1].trim() == 'on' } ? '1' : '' }   // RAM saver starts on for this game on 12 GB or less (ram_saver on; Profile.ramSaver, column 34)
 def texSoftOf = { String game -> tsvRows(game, 'tex_soft').any { it.size() > 1 && it[1].trim() == 'on' } ? '1' : '' }   // soft textures by default (tex_soft on): Texture detail's default is Softer (Profile.texSoft, column 33)
 // The timing plans of the games that run on the generic host (a profile made from the dump has no rows of its own): "<title ID>\t<caps>\t<plan>\t<memory>", '\n'
 // between games, in game.py fps_profile's encoding (rows ';', columns ','); Profile.fpsPlan, the launcher's DM_FPS_PROFILE_*. A bundled game's plan is compiled
@@ -263,7 +262,7 @@ def nxFpsPlans = (new File(repo, 'dm/games').listFiles() ?: []).findAll { it.isD
     def g = d.name
     [g, fpsProfileCapsOf(g), tsvRows(g, 'fps_plan').collect { it[1..-1]*.trim().join(',') }.join(';'), tsvRows(g, 'fps_memory').collect { it[1..-1]*.trim().join(',') }.join(';')].join('\\t')
 }.join('\\n')
-def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), timeOfDayOf(g), cheatsOf(g), handheldOf(g), fpsProfileCapsOf(g), texSoftOf(g)].join('\\t') }.join('\\n')
+def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), timeOfDayOf(g), cheatsOf(g), handheldOf(g), fpsProfileCapsOf(g), texSoftOf(g), ramSaverOf(g)].join('\\t') }.join('\\n')
 def lockOf = { String key -> def f = new File(repo, 'dm/gfx/tools/dmsh_chain.lock'); f.isFile() ? (f.readLines().find { it.startsWith(key + '\t') }?.split('\t')?.getAt(1) ?: 'unknown') : 'unknown' }
 
 android {
@@ -291,9 +290,7 @@ android {
         // The play app and the release behave alike (saves/<id>, the user's build tag, no test switches); every other app is a test app
         buildConfigField 'boolean', 'NX_PLAY', "${nxPlay || nxLive}"
         buildConfigField 'boolean', 'NX_THOR_DRIVER', "${!!thorDriverPath}"
-        buildConfigField 'boolean', 'NX_THOR_DRIVER_PLAIN', "${thorExtras.containsKey('plain')}"
         buildConfigField 'boolean', 'NX_THOR_DRIVER_OQ', "${thorExtras.containsKey('oq')}"
-        buildConfigField 'boolean', 'NX_THOR_DRIVER_SPARSE', "${thorExtras.containsKey('sparse')}"
         buildConfigField 'boolean', 'NX_THOR_DRIVER_R3', "${thorExtras.containsKey('r3')}"
         // The release app (dev.asterwake.android, -PnxLive=true) alone checks Asterwake's GitHub releases at start (Updater; a test app only through its update.txt)
         buildConfigField 'boolean', 'NX_LIVE', "$nxLive"
@@ -319,7 +316,7 @@ android {
             cmake {
                 arguments "-DNX_GAMES=${nxGames.join(',')}", '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', "-DNX_LSFG=${nxLsfg ? 'ON' : 'OFF'}"
                 // a host and its shim per game, then the custom GPU drivers' loader and hooks (DM_VK_DRIVER)
-                targets(*(nxGames.collectMany { ["nxhost_$it".toString(), "nxlaunch_$it".toString()] } + ['nximport_zstd', 'rewrite_scan', 'unoodle', 'nxhost_generic', 'nxlaunch_generic', 'nxadreno', 'hook_impl', 'main_hook']))
+                targets(*(nxGames.collectMany { ["nxhost_$it".toString(), "nxlaunch_$it".toString()] } + ['nximport_zstd', 'nxarchive', 'nxconvert_jni', 'rewrite_scan', 'unoodle', 'nxhost_generic', 'nxlaunch_generic', 'nxadreno', 'hook_impl', 'main_hook']))
             }
         }
     }
@@ -433,7 +430,7 @@ tasks.register('apk', Copy) {
 // Use the same driver that was tested with the Thor renderer settings.
 if (thorDriverPath) {
     def archive = file(thorDriverPath)
-    def expected = '8188d8de2368eb5fb6ea6c27cd609a1508de513d108437cfe52beb9222058f27'   // android/tools/thor-turnip/build.sh's zip (Mesa 944ddb8 + quickcap.patch)
+    def expected = '3b614dfdb77e101799398171472f90c9272d0082ee04614b8481f0d6d93caa79'   // android/tools/thor-turnip/universal/build-universal.sh's zip (Mesa c5ef4bd)
     def driverAssets = layout.buildDirectory.dir('generated/thorDriver/assets')
     def driverTask = tasks.register('thorDriverAssets', Sync) {
         inputs.property('expectedSha256', expected)

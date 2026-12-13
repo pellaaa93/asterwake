@@ -767,7 +767,7 @@ final class SidePanel extends FrameLayout {
         liveChoices(box);
     }
 
-    /** The Advanced table's live choice rows for this game (a `live` column, e.g. Ocarina of Time's Draw distance): a slider, Auto first then the choices in order, that sends each step to the
+    /** The Advanced table's live choice rows for this game (a `live` column, e.g. Ocarina of Time's Foliage distance): a slider, Auto first then the choices in order, that sends each step to the
      *  running game as an `env NAME=value` line (Auto: `env NAME=`, the switch empty) and keeps it as the game's Advanced choice for the next start */
     private void liveChoices(LinearLayout box) {
         for (AdvancedTable.Row row : AdvancedSettings.table(act, game())) {

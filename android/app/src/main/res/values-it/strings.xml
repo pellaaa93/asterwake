@@ -114,9 +114,8 @@
     <string name="home_keep_both">Tieni entrambi</string>
     <string name="home_added_to_name">Aggiunto a %1$s</string>
     <string name="home_companion_added">%1$s resta un file a sé accanto al gioco, come suo aggiornamento e DLC. Il gioco usa la versione per cui è preparato finché non lo prepari di nuovo: così si crea il codice della versione più recente e si riutilizzano gli shader già tradotti. I salvataggi restano.</string>
-    <string name="thor_driver_stock">Turnip 944ddb8 · Mesa originale</string>
     <string name="thor_driver_oq">Turnip 944ddb8 · Asterwake, senza attese delle query</string>
-    <string name="thor_driver_sparse">Turnip 944ddb8 · Asterwake, texture sparse (test)</string>
+    <string name="thor_driver_default">Turnip c5ef4bd · Asterwake, Adreno 6xx–8xx, senza attese delle query</string>
     <string name="home_lossless_dll_installed">Lossless.dll installata</string>
     <string name="home_more">Altro</string>
     <string name="home_needed_to_read_a_dump">Serve per leggere una cartella di dump dov\'è. Un file .nup funziona anche senza, e una cartella di dump può invece essere copiata nell\'app.</string>
@@ -203,6 +202,7 @@
     <string name="lower_screen_celsius">%1$d °C</string>
     <string name="lower_screen_cpu_cap">Limite di frequenza della CPU: %1$s</string>
     <string name="lower_screen_driver">Driver GPU: %1$s</string>
+    <string name="lower_screen_hold">Tieni premuto per aprire un\'app</string>
     <string name="lower_screen_unknown">—</string>
     <string name="settings_picture_from_the_release_notes">Immagine dalle note di rilascio</string>
     <string name="settings_update_channel">Canale aggiornamenti</string>
@@ -346,7 +346,7 @@
     <string name="settings_debug_logs">Log di debug</string>
     <string name="settings_debug_logs_note">Scrive tutti i gruppi di log nel log del gioco (DM_LOG=all), come nei test. Più pesante: per i test, non per giocare. Vale dal prossimo avvio del gioco.</string>
     <string name="settings_shader_workers">Processi degli shader</string>
-    <string name="settings_shader_workers_note">Core usati insieme dalla preparazione degli shader di un gioco (7 di default, fino a 8). Di più è più veloce, ma usa più memoria e scalda di più. Vale dal prossimo avvio del passaggio degli shader (Pausa, poi Riprendi).</string>
+    <string name="settings_shader_workers_note">La modalità automatica usa i core disponibili, la RAM libera e la temperatura. Il valore manuale è un massimo. Il limite viene ricalcolato quando la preparazione degli shader inizia o riprende.</string>
     <string-array name="arr_layer_label">
         <item>No</item>
         <item>Solo numero</item>
@@ -382,6 +382,10 @@
     <string name="game_position_this_screen">Posizione (questo schermo)</string>
     <string name="game_press_l_r">Premi L + R</string>
     <string name="game_ram_saver">Risparmio RAM</string>
+    <string name="game_ram_saver_off">Disattivato</string>
+    <string name="game_ram_saver_on">Attivato</string>
+    <string name="game_ram_saver_strong">Forte</string>
+    <string name="game_ram_saver_note">Attivato tiene il gioco sotto circa il 70 % della RAM del telefono, caricando le texture più spesso. Forte è per i telefoni con 8 GB: in più, le texture più morbide, distanza visiva più corta in alcuni giochi e meno pipeline preparate in anticipo</string>
     <string name="game_recommended_for_this_phone">Consigliato per questo telefono</string>
     <string name="game_remove_picked">Rimuovi selezionati…</string>
     <string name="game_remove_ticked">Rimuovi spuntati</string>
@@ -420,7 +424,7 @@
     <string name="game_the_game_will_follow_global">Il gioco seguirà le impostazioni globali. Le righe dell\'ambiente aggiuntivo vengono mantenute.</string>
     <string name="game_the_settings_you_changed_for">Le impostazioni che hai cambiato per questo gioco e che hanno un consiglio per questo telefono lo riprendono. Le altre impostazioni restano.</string>
     <string name="game_this_game_picks_its_own">Questo gioco sceglie da sé il suo frame rate</string>
-    <string name="game_this_makes_the_whole_shader">Questo ricrea l\'intero set di shader con questa versione. Richiede un po\' di tempo: tieni il telefono in carica. Il gioco continua a usare i vecchi shader finché non ha finito.</string>
+    <string name="game_this_makes_the_whole_shader">Vengono ricreati solo gli shader mancanti o non verificabili. Puoi continuare a giocare.</string>
     <string name="game_update_shaders">Aggiorna shader</string>
     <string name="game_update_shaders_2">Aggiornare gli shader?</string>
     <string name="game_use_recommended">Usa i consigliati</string>
@@ -607,7 +611,7 @@
     <string name="home_edition_choose_edition">Nintendo Switch 2 Edition</string>
     <string name="home_edition_choose_switch">Nintendo Switch</string>
     <string name="game_title_for">%1$s · %2$s</string>
-    <string name="game_older_shaders_update_text">Il gioco ora usa i suoi vecchi shader. Questa versione crea shader con un traduttore aggiornato. «Aggiorna shader» crea ora l\'intero set, il che richiede un po\' di tempo: tieni il telefono in carica. Più tardi: pagina del gioco › Archiviazione › Prepara di nuovo.</string>
+    <string name="game_older_shaders_update_text">Puoi già giocare. Aggiorna shader conserva gli shader corrispondenti. Puoi aggiornare anche da Archiviazione › Prepara di nuovo.</string>
     <string name="game_show_n">Mostra %1$d</string>
     <plurals name="game_show_advanced_n_settings">
         <item quantity="one">Mostra Avanzate, %1$d impostazione</item>
@@ -1622,4 +1626,32 @@
     <string name="companion_trust">Questo pacchetto contiene codice nativo che può accedere ai file con i permessi dell’app. Installalo solo se ritieni affidabile la fonte.</string>
     <string name="companion_newer">Questa schermata richiede una versione più recente dell’app.</string>
     <string name="companion_invalid">Impossibile installare il pacchetto complementare. Controlla il pacchetto e lo spazio disponibile.</string>
+    <string name="nx_playback">Origine dei dati di gioco</string>
+    <string name="nx_using_archive">Prossimo avvio con NX.</string>
+    <string name="nx_using_original">Prossimo avvio nel formato originale.</string>
+    <string name="nx_original">Formato originale</string>
+    <string name="nx_play_original">Gioca in formato originale</string>
+    <string name="nx_play_archive">Gioca in NX</string>
+    <string name="nx_stay">Formato originale consigliato</string>
+    <string name="nx_try">Vale la pena provare NX</string>
+    <string name="nx_uncertain">Nessun vantaggio evidente con NX</string>
+    <string name="nx_raw">I dati sono già decompressi. NX aggiungerebbe un passaggio di decodifica.</string>
+    <string name="nx_big_file">Un file occupa %1$d MiB una volta decompresso. NX potrebbe caricare piccole parti più velocemente.</string>
+    <string name="nx_small">Solo i file piccoli sono compressi. Un aumento di velocità è improbabile.</string>
+    <string name="nx_unavailable">Impossibile verificare i file. L’origine è rimasta invariata.</string>
+    <string name="nx_manage">Gestisci archivio NX…</string>
+    <string name="nx_pick">Scegli un archivio NX…</string>
+    <string name="nx_convert_action">Converti in NX su questo dispositivo</string>
+    <string name="nx_convert_confirm">Asterwake creerà una copia NX e la userà dopo la verifica. Conserva il NUP originale per poterlo riutilizzare in qualsiasi momento. Lascia aperta l’app e libera spazio per i file temporanei.</string>
+    <string name="nx_convert_running">Conversione dei dati di gioco… Tieni Asterwake aperto.</string>
+    <string name="nx_convert_space">Lascia spazio sufficiente per l’archivio convertito e i file temporanei.</string>
+    <string name="nx_convert_failed">La conversione in NX non è stata completata.</string>
+    <string name="nx_remove_action">Rimuovi selezione NX</string>
+    <string name="nx_remove_confirm">Usa i file originali del gioco e rimuovi la copia NX creata da Asterwake. Un archivio scelto nel selettore resta nella sua posizione.</string>
+    <string name="nx_checking">Verifica dell’archivio NX in corso…</string>
+    <string name="nx_pick_again">Seleziona di nuovo l’archivio NX corrispondente nelle impostazioni di archiviazione del gioco.</string>
+    <string name="nx_single_program">Al momento è possibile giocare da un archivio NX solo con pacchetti che contengono un unico programma.</string>
+    <string name="nx_build_ids">Per giocare da un archivio NX serve un pacchetto preparato con un ID build per ogni modulo. Se necessario, prepara di nuovo il gioco.</string>
+    <string name="nx_read_failed">Impossibile usare questo archivio NX. %1$s</string>
+    <string name="nx_file_missing">Impossibile aprire l’archivio NX.</string>
 </resources>

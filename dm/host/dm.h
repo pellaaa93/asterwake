@@ -170,7 +170,7 @@ enum { OBS_UE_MALLOC = 21,                                       // Unreal's FMa
        OBS_MTF_SIZE = 34,                                               // Mario Tennis Fever (nro0 1.1.1): its scenes' size just computed from the graphics scale (android/mtf_size.c)
        OBS_OOT_SHADOW = 35,                                             // Ocarina of Time (main v131072): the cascade fit's entry, the depth shadow in the register of the parameter bits 0-4 (android/oot_shadow.c)
        OBS_OOT_FOLIAGE = 36,                                            // Ocarina of Time (main v131072): the foliage update's loads of a LodSetting distance (field offset in the parameter bits; android/oot_foliage.c)
-       OBS_OOT_FOG = 37,                                                // Ocarina of Time (main v131072): the scene manager about to load its sky (register in the parameter bits 0-4), the fog pulled in to the draw distance (android/oot_fog.c)
+       // 37 was Ocarina of Time's fog at the draw-distance cut, removed with that setting: the packs' two gates stay (dm/games/0400486024DEC000/patches.py), harmless with no callback
        OBS_MTF_WIDE = 38,                                               // Mario Tennis Fever (nro0 1.1.1): the gameplay camera's aspect store at a layout apply (kind in the parameter bits 5 up; android/mtf_wide.c)
        OBS_MTF_SKIP = 39,                                               // Mario Tennis Fever (nro0 1.1.1): the frame function's loads of its draw flag (parameter 0 the frame's start, 1 the submit; android/mtf_speed.c)
        OBS_KIRBY_PREVIEW_BUFFER = 40,                                  // Kirby Air Riders 1.3.3: the movie worker chooses whether to recycle a decoder buffer or read its picture

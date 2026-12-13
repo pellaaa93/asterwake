@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongConsumer;
+import java.util.function.Predicate;
 
 /**
  * A plaintext NSP (NSP Box: a PFS0 of unsigned NCAs; dm/tools/nsp.py, dm/host/nsp_toc.h) read where it is. {@link #build} makes the TOC of a NUP file (SPEC section 3)
@@ -384,7 +385,7 @@ final class Nsp {
         for (Ent m : metas) {
             if (verify) {
                 need(m.name.matches("[0-9a-f]{32}\\.cnmt\\.nca"), "Invalid content ID for " + m.name);
-                need(hex(digest(r, m, cancelled), 0).equals(m.name.substring(0, 32)), m.name + ": content ID does not match its SHA-256");
+                need(matchesDigest((NspCrypto) r, m, cancelled, d -> m.name.startsWith(hex(d, 0))), m.name + ": content ID does not match its SHA-256");
             }
             long[] it = new long[2];
             List<Sec> ms = nca(r, m, it, layers, null, false);
@@ -433,7 +434,8 @@ final class Nsp {
                 need(n != null, "content " + nm + " is not in the NSP");
                 if (verify) {
                     need((u64(c, at + 0x30) & 0xffffffffffL) == n.size, nm + ": content size does not match the NSP");
-                    need(Arrays.equals(digest(r, n, cancelled), Arrays.copyOfRange(c, at, at + 32)), nm + ": SHA-256 does not match the content metadata");
+                    byte[] expected = Arrays.copyOfRange(c, at, at + 32);
+                    need(matchesDigest((NspCrypto) r, n, cancelled, d -> Arrays.equals(d, expected)), nm + ": SHA-256 does not match the content metadata");
                 }
                 long[] t2 = new long[2];
                 List<Sec> ss = nca(r, n, t2, layers, patch && !control ? bases.get(app) : null, baseForPatch && !control);
@@ -586,9 +588,21 @@ final class Nsp {
 
     static byte[] digest(Nup.Source r, Ent n, BooleanSupplier cancelled) throws IOException {
         if (n.restoredHash != null) return n.restoredHash;
+        return digest(r, n, cancelled, null);
+    }
+
+    static boolean matchesDigest(NspCrypto r, Ent n, BooleanSupplier cancelled, Predicate<byte[]> matches) throws IOException {
+        if (matches.test(digest(r, n, cancelled))) return true;
+        if (n.size < 0xc00) return false;
+        byte[] header = r.gameCardHeader(n.off);
+        return header != null && matches.test(digest(r, n, cancelled, header));
+    }
+
+    private static byte[] digest(Nup.Source r, Ent n, BooleanSupplier cancelled, byte[] header) throws IOException {
         MessageDigest sha = Nup.sha256();
+        if (header != null) sha.update(header);
         byte[] buf = new byte[1 << 20];
-        for (long offset = 0; offset < n.size; ) {
+        for (long offset = header == null ? 0 : header.length; offset < n.size; ) {
             checkStopped(cancelled);
             int count = (int) Math.min(buf.length, n.size - offset);
             r.read(n.off + offset, buf, 0, count);

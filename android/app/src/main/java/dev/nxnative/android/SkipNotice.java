@@ -52,7 +52,7 @@ final class SkipNotice {
     /**
      * The notice: what is wrong, in one line, with no driver advice (the settings' pick is not what runs when a DM_VK_DRIVER line of env.txt or the game's own lines wins, so the
      * notice never names a driver; the log line does, {@link #driverName}). The host counts only skips of the device: a pipeline still being made in the background is none
-     * (vka_skipwarn.h vks_pipeline_counts), and a draw the game's own frustum culling never submits (OoT's draw distance) is no skip at all
+     * (vka_skipwarn.h vks_pipeline_counts), and a draw the game's own frustum culling never submits is no skip at all
      */
     static String text(int percent) {
         return "Part of the picture is not drawn (" + percent + " % of draws skipped).";

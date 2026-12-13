@@ -114,9 +114,8 @@
     <string name="home_keep_both">İkisini de tut</string>
     <string name="home_added_to_name">%1$s oyununa eklendi</string>
     <string name="home_companion_added">%1$s, oyunun güncellemesi ve DLC’si olarak oyunun yanında ayrı bir dosya olarak kalır. Oyun, yeniden hazırlayana kadar hazırlandığı sürümle çalışır: yeniden hazırlama en yeni sürümün kodunu oluşturur ve zaten çevrilmiş gölgelendiricileri yeniden kullanır. Kayıtlar korunur.</string>
-    <string name="thor_driver_stock">Turnip 944ddb8 · değiştirilmemiş Mesa</string>
     <string name="thor_driver_oq">Turnip 944ddb8 · Asterwake, sorgu beklemesi yok</string>
-    <string name="thor_driver_sparse">Turnip 944ddb8 · Asterwake, seyrek dokular (test)</string>
+    <string name="thor_driver_default">Turnip c5ef4bd · Asterwake, Adreno 6xx–8xx, sorgu beklemesi yok</string>
     <string name="home_lossless_dll_installed">Lossless.dll kuruldu</string>
     <string name="home_more">Daha fazla</string>
     <string name="home_needed_to_read_a_dump">Dökümü bulunduğu yerde okumak için gerekir. .nup dosyası bunsuz çalışır, döküm klasörü de uygulamaya kopyalanabilir.</string>
@@ -203,6 +202,7 @@
     <string name="lower_screen_celsius">%1$d °C</string>
     <string name="lower_screen_cpu_cap">CPU saat hızı sınırı: %1$s</string>
     <string name="lower_screen_driver">GPU sürücüsü: %1$s</string>
+    <string name="lower_screen_hold">Uygulama açmak için basılı tutun</string>
     <string name="lower_screen_unknown">—</string>
     <string name="settings_picture_from_the_release_notes">Sürüm notlarından resim</string>
     <string name="settings_update_channel">Güncelleme kanalı</string>
@@ -345,7 +345,7 @@
     <string name="settings_debug_logs">Hata ayıklama günlükleri</string>
     <string name="settings_debug_logs_note">Tüm günlük gruplarını oyunun günlüğüne yazar (DM_LOG=all), test çalışmalarındaki gibi. Daha ağır: oynamak için değil, test için. Bir sonraki oyun başlangıcında geçerli olur.</string>
     <string name="settings_shader_workers">Gölgelendirici işçileri</string>
-    <string name="settings_shader_workers_note">Bir oyunun gölgelendirici hazırlığının aynı anda kullandığı çekirdekler (varsayılan 7, en fazla 8). Daha fazlası daha hızlıdır ama daha çok bellek kullanır ve daha çok ısınır. Gölgelendirici adımının bir sonraki başlangıcından itibaren geçerlidir (Duraklat, sonra Sürdür).</string>
+    <string name="settings_shader_workers_note">Otomatik mod kullanılabilir çekirdekleri, boş RAM miktarını ve sıcaklığı dikkate alır. Elle seçilen sayı üst sınırdır. Gölgelendirici hazırlığı başladığında veya sürdürüldüğünde sınır yeniden hesaplanır.</string>
     <string-array name="arr_layer_label">
         <item>Kapalı</item>
         <item>Yalnızca sayı</item>
@@ -381,6 +381,10 @@
     <string name="game_position_this_screen">Konum (bu ekran)</string>
     <string name="game_press_l_r">L + R\'ye bas</string>
     <string name="game_ram_saver">RAM tasarrufu</string>
+    <string name="game_ram_saver_off">Kapalı</string>
+    <string name="game_ram_saver_on">Açık</string>
+    <string name="game_ram_saver_strong">Güçlü</string>
+    <string name="game_ram_saver_note">Açık, oyunu telefon RAM\'inin yaklaşık %70\'inin altında tutar; dokular daha sık yüklenir. Güçlü, 8 GB\'lık telefonlar içindir: ayrıca en yumuşak dokular, bazı oyunlarda daha kısa görüş mesafesi ve önceden hazırlanan daha az pipeline</string>
     <string name="game_recommended_for_this_phone">Bu telefon için önerilen</string>
     <string name="game_remove_picked">Seçileni kaldır…</string>
     <string name="game_remove_ticked">İşaretlileri kaldır</string>
@@ -419,7 +423,7 @@
     <string name="game_the_game_will_follow_global">Oyun genel ayarları izleyecek. Ek ortam satırları korunur.</string>
     <string name="game_the_settings_you_changed_for">Bu oyun için değiştirdiğiniz ve bu telefon için önerisi olan ayarlar öneriyi yeniden alır. Diğer ayarlarınız kalır.</string>
     <string name="game_this_game_picks_its_own">Bu oyun kendi kare hızını seçer</string>
-    <string name="game_this_makes_the_whole_shader">Bu, tüm gölgelendirici kümesini bu sürümle yeniden oluşturur. Biraz sürer: telefonu şarjda tutun. Bitene kadar oyun eski gölgelendiricilerle oynanmaya devam eder.</string>
+    <string name="game_this_makes_the_whole_shader">Yalnızca eksik veya doğrulanamayan gölgelendiriciler yeniden derlenir. Güncelleme sırasında oynamaya devam edebilirsin.</string>
     <string name="game_update_shaders">Gölgelendiricileri güncelle</string>
     <string name="game_update_shaders_2">Gölgelendiriciler güncellensin mi?</string>
     <string name="game_use_recommended">Önerileni kullan</string>
@@ -605,7 +609,7 @@
     <string name="home_edition_choose_edition">Nintendo Switch 2 Edition</string>
     <string name="home_edition_choose_switch">Nintendo Switch</string>
     <string name="game_title_for">%1$s · %2$s</string>
-    <string name="game_older_shaders_update_text">Oyun şu an eski gölgelendiricilerle oynanıyor. Bu sürüm, güncellenmiş bir çevirmenle gölgelendirici üretir. Gölgelendiricileri güncelle tüm kümeyi şimdi oluşturur, biraz sürer: telefonu şarjda tutun. Sonra: oyun sayfası › Depolama › Yeniden hazırla.</string>
+    <string name="game_older_shaders_update_text">Şimdi oynayabilirsin. Güncelleme eşleşen gölgelendiricileri korur. Daha sonra Depolama › Yeniden hazırla seçeneğini de kullanabilirsin.</string>
     <string name="game_show_n">%1$d göster</string>
     <plurals name="game_show_advanced_n_settings">
         <item quantity="one">Gelişmiş\'i göster, %1$d ayar</item>
@@ -1613,4 +1617,32 @@
     <string name="companion_trust">Bu paket, uygulamanın dosya erişim izinleriyle çalışan yerel kod içerir. Yalnızca kaynağına güveniyorsanız yükleyin.</string>
     <string name="companion_newer">Bu yardımcı ekran için uygulamanın daha yeni bir sürümü gerekiyor.</string>
     <string name="companion_invalid">Yardımcı ekran paketi yüklenemedi. Paketi ve kullanılabilir depolama alanını kontrol edin.</string>
+    <string name="nx_playback">Oyun verilerinin kaynağı</string>
+    <string name="nx_using_archive">Sonraki başlatmada NX kullanılır.</string>
+    <string name="nx_using_original">Sonraki başlatmada özgün biçim kullanılır.</string>
+    <string name="nx_original">Özgün biçim</string>
+    <string name="nx_play_original">Özgün biçimde oyna</string>
+    <string name="nx_play_archive">NX ile oyna</string>
+    <string name="nx_stay">Özgün biçim önerilir</string>
+    <string name="nx_try">NX denemeye değer</string>
+    <string name="nx_uncertain">NX için belirgin bir avantaj yok</string>
+    <string name="nx_raw">Oyun verileri zaten sıkıştırılmamış. NX ek kod çözme işlemi gerektirir.</string>
+    <string name="nx_big_file">Bir dosya açıldığında %1$d MiB yer kaplıyor. NX küçük bölümleri daha hızlı yükleyebilir.</string>
+    <string name="nx_small">Yalnızca küçük dosyalar sıkıştırılmış. Hız artışı beklenmiyor.</string>
+    <string name="nx_unavailable">Dosyalar denetlenemedi. Kaynak değişmedi.</string>
+    <string name="nx_manage">NX arşivini yönet…</string>
+    <string name="nx_pick">NX arşivi seç…</string>
+    <string name="nx_convert_action">Bu cihazda NX biçimine dönüştür</string>
+    <string name="nx_convert_confirm">Asterwake bir NX kopyası oluşturup doğruladıktan sonra bu oyunu NX ile başlatır. İstediğiniz zaman geri dönebilmek için orijinal NUP dosyasını saklayın. Uygulamayı açık tutun ve geçici dosyalara yer ayırın.</string>
+    <string name="nx_convert_running">Oyun verileri dönüştürülüyor… Asterwake’i açık tut.</string>
+    <string name="nx_convert_space">Dönüştürülen arşiv ve geçici dosyalar için yeterli yer ayır.</string>
+    <string name="nx_convert_failed">NX dönüşümü tamamlanmadı.</string>
+    <string name="nx_remove_action">NX seçimini kaldır</string>
+    <string name="nx_remove_confirm">Orijinal oyun dosyalarını kullan ve Asterwake’in oluşturduğu NX kopyasını kaldır. Dosya seçiciden seçtiğin arşiv yerinde kalır.</string>
+    <string name="nx_checking">NX arşivi denetleniyor…</string>
+    <string name="nx_pick_again">Oyunun Depolama ayarlarından eşleşen NX arşivini yeniden seçin.</string>
+    <string name="nx_single_program">NX arşivinden oynatma şu anda yalnızca tek program içeren paketleri destekliyor.</string>
+    <string name="nx_build_ids">NX arşivinden oynatmak için her modülün derleme kimliğini içeren hazır bir paket gerekir. Gerekirse oyunu yeniden hazırlayın.</string>
+    <string name="nx_read_failed">Bu NX arşivi kullanılamadı. %1$s</string>
+    <string name="nx_file_missing">NX arşivi açılamadı.</string>
 </resources>

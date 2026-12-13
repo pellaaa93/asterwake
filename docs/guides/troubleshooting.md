@@ -18,6 +18,9 @@ Each game start writes a log. To send it:
 - the game's ⋯ button › **Storage** › **Share log**: that game's newest log, or
 - Settings › **Share log**: the newest log of any game.
 
+For a GPU preparation failure, open **Details** on the Prepare card and attach `gpu.log` from the listed logs folder.
+If `gpu.log` was never created, attach `pack.log` from the same folder.
+
 ## Common problems
 
 - **The game is not on the list or says "Not in this app version":** your app does not include that game. Settings ›
@@ -28,6 +31,9 @@ Each game start writes a log. To send it:
 - **Preparing stopped:** its card says why and offers **Retry**. Close other apps if the phone ran out of memory, and
   free space if the storage is full.
 - **The picture is wrong or the game crashes:** try the other GPU driver ([GPU drivers](gpu-drivers.md)).
+- **The RAM figure looks high.** In the performance overlay, **App** shows the game process's resident memory and
+  **sRam** shows how much RAM is in use across the device. If you report a sudden increase, include both readings
+  before and after the change and attach the game log.
 - **The phone gets hot and the frame rate drops:** let it cool down; a phone cooler helps.
 
 ## Opening an issue

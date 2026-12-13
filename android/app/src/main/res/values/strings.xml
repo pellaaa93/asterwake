@@ -127,9 +127,8 @@
     <string name="home_keep_both">Keep both</string>
     <string name="home_added_to_name">Added to %1$s</string>
     <string name="home_companion_added">%1$s stays a file of its own beside the game, as its update and DLC. The game plays the version it is prepared for until you prepare it again: that builds the newest version’s code and reuses the shaders already translated. Saves stay.</string>
-    <string name="thor_driver_stock">Turnip 944ddb8 · stock Mesa</string>
     <string name="thor_driver_oq">Turnip 944ddb8 · Asterwake, no query waits</string>
-    <string name="thor_driver_sparse">Turnip 944ddb8 · Asterwake, sparse textures (test)</string>
+    <string name="thor_driver_default">Turnip c5ef4bd · Asterwake, Adreno 6xx–8xx</string>
     <string name="home_lossless_dll_installed">Lossless.dll installed</string>
     <string name="home_more">More</string>
     <string name="home_needed_to_read_a_dump">Needed to read a dump folder where it is. A .nup file works without it, and a dump folder can be copied into the app instead.</string>
@@ -219,6 +218,7 @@
     <string name="lower_screen_cpu_cap">CPU clock cap %1$s</string>
     <string name="lower_screen_driver">GPU driver %1$s</string>
     <string name="lower_screen_unknown">—</string>
+    <string name="lower_screen_hold">Hold to open an app</string>
     <string name="settings_picture_from_the_release_notes">Picture from the release notes</string>
     <string name="settings_update_channel">Update channel</string>
     <string name="settings_channel_stable">Stable</string>
@@ -362,7 +362,7 @@
     <string name="settings_debug_logs">Debug logs</string>
     <string name="settings_debug_logs_note">Write every log group to the game\'s log (DM_LOG=all), as test runs do. Heavier: for testing, not for play. Applies from the next game start.</string>
     <string name="settings_shader_workers">Shader workers</string>
-    <string name="settings_shader_workers_note">Cores a game\'s shader preparation uses at once (7 by default, up to 8). More is faster but uses more memory and makes more heat. Applies from the next start of the shaders step (Pause, then Resume).</string>
+    <string name="settings_shader_workers_note">Auto uses available CPU cores, free memory and temperature. A manual choice sets an upper limit. The app checks again when shader preparation starts or resumes.</string>
     <string-array name="arr_layer_label">
         <item>Off</item>
         <item>Number only</item>
@@ -398,6 +398,10 @@
     <string name="game_position_this_screen">Position (this screen)</string>
     <string name="game_press_l_r">Press L + R</string>
     <string name="game_ram_saver">RAM saver</string>
+    <string name="game_ram_saver_off">Off</string>
+    <string name="game_ram_saver_on">On</string>
+    <string name="game_ram_saver_strong">Strong</string>
+    <string name="game_ram_saver_note">On keeps the game under about 70 % of the phone\'s RAM, at the cost of more texture loading. Strong is for phones with 8 GB: also the softest textures, a shorter view distance in some games and fewer pipelines prepared ahead</string>
     <string name="game_recommended_for_this_phone">Recommended for this phone</string>
     <string name="game_remove_picked">Remove picked…</string>
     <string name="game_remove_ticked">Remove ticked</string>
@@ -436,7 +440,7 @@
     <string name="game_the_game_will_follow_global">The game will follow global settings. Extra environment lines are kept.</string>
     <string name="game_the_settings_you_changed_for">The settings you changed for this game that have a recommendation for this phone take it again. Your other settings stay.</string>
     <string name="game_this_game_picks_its_own">This game picks its own frame rate</string>
-    <string name="game_this_makes_the_whole_shader">This makes the whole shader set again with this version. It takes a while: keep the phone charging. The game keeps playing on its older shaders until it is done.</string>
+    <string name="game_this_makes_the_whole_shader">Only missing shaders and those that can’t be verified are rebuilt. You can keep playing during the update.</string>
     <string name="game_update_shaders">Update shaders</string>
     <string name="game_update_shaders_2">Update shaders?</string>
     <string name="game_use_recommended">Use recommended</string>
@@ -506,6 +510,34 @@
     <!-- more of the same, found by a second pass over array and list items -->
     <string name="game_performance">Performance</string>
     <string name="game_storage">Storage</string>
+    <string name="nx_playback">Game data source</string>
+    <string name="nx_using_archive">Next launch uses NX.</string>
+    <string name="nx_using_original">Next launch uses the original format.</string>
+    <string name="nx_original">Original format</string>
+    <string name="nx_play_original">Play original format</string>
+    <string name="nx_play_archive">Play NX</string>
+    <string name="nx_stay">Original format recommended</string>
+    <string name="nx_try">NX is worth testing</string>
+    <string name="nx_uncertain">No clear NX advantage</string>
+    <string name="nx_raw">Game data is already uncompressed. NX would add decoding work.</string>
+    <string name="nx_big_file">A compressed file expands to %1$d MiB. NX may load small parts faster.</string>
+    <string name="nx_small">Only small files are compressed. A speedup is unlikely.</string>
+    <string name="nx_unavailable">Couldn’t check the game files. The source is unchanged.</string>
+    <string name="nx_manage">Manage NX archive…</string>
+    <string name="nx_pick">Choose NX archive…</string>
+    <string name="nx_convert_action">Convert to NX on this device</string>
+    <string name="nx_convert_confirm">Asterwake will create an NX copy and switch this game to it after validation. Keep the original NUP. You can switch back at any time. Leave room for temporary files and keep the app open.</string>
+    <string name="nx_convert_running">Converting game data… Keep Asterwake open.</string>
+    <string name="nx_convert_space">Leave enough free storage for the converted archive and temporary files.</string>
+    <string name="nx_convert_failed">NX conversion did not complete.</string>
+    <string name="nx_remove_action">Remove NX selection</string>
+    <string name="nx_remove_confirm">Use the original game files and remove any NX copy made by Asterwake. An archive you selected from the file picker stays where it is.</string>
+    <string name="nx_checking">Checking the NX archive…</string>
+    <string name="nx_pick_again">Choose the matching NX archive again in the game’s Storage settings.</string>
+    <string name="nx_single_program">NX playback currently supports single-program packs.</string>
+    <string name="nx_build_ids">NX playback needs a prepared pack with a build ID for every module. Prepare this game again if needed.</string>
+    <string name="nx_read_failed">Could not use this NX archive. %1$s</string>
+    <string name="nx_file_missing">The NX archive could not be opened.</string>
     <string name="game_recommended">Recommended</string>
     <string name="game_custom">Custom</string>
     <string name="game_per_submission">Per submission</string>
@@ -640,7 +672,7 @@
     <string name="game_title_for">%1$s · %2$s</string>
 
     <!-- placeholders and long explanations (GameSettings) -->
-    <string name="game_older_shaders_update_text">The game plays now on its older shaders. This version makes shaders with an updated translator. Update shaders builds the whole set now, which takes a while: keep the phone charging. Later: the game page › Storage › Prepare again.</string>
+    <string name="game_older_shaders_update_text">You can play now. Update shaders checks the saved shaders and keeps matching ones. You can also update later under Storage › Prepare again.</string>
     <string name="game_show_n">Show %1$d</string>
     <plurals name="game_show_advanced_n_settings">
         <item quantity="one">Show Advanced, %1$d setting</item>

@@ -149,13 +149,11 @@ final class GameSettings {
         LinearLayout one = Ui.add(content, Ui.listCard(a), 8);
         Ui.Setting row = new Ui.Setting(a, "🔎", Tx.s(R.string.game_shaders), null).value(Ondevice.verifyText(pack));
         one.addView(row.view);
-        final boolean[] was = {Ondevice.verifying(pack)};
+        if (!Ondevice.verifying(pack)) return;   // a completed check needs no progress timer
         Runnable tick = new Runnable() {
             @Override public void run() {
                 if (!one.isAttachedToWindow()) return;
-                boolean now = Ondevice.verifying(pack);
-                if (was[0] && !now) { again.run(); return; }   // it ended: the page is built again from the next count
-                was[0] = now;
+                if (!Ondevice.verifying(pack)) { again.run(); return; }
                 row.value(Ondevice.verifyText(pack));
                 one.postDelayed(this, 2000);
             }
@@ -321,16 +319,23 @@ final class GameSettings {
         String missing = Profile.missing(id, g.name);
         String[] keys = missing == null ? new String[] {PERFORMANCE, GAME, SAVES, STORAGE} : new String[] {SAVES, STORAGE};
         String[] labels = missing == null ? new String[] {Tx.s(R.string.game_performance), Tx.s(R.string.game_game), Tx.s(R.string.game_saves), Tx.s(R.string.game_storage)} : new String[] {Tx.s(R.string.game_saves), Tx.s(R.string.game_storage)};
+        NxPlayback.Source nxSource = NxPlayback.source(a, g);
+        boolean convertible = NxPlayback.canConvert(a, g);
+        if (convertible || nxSource != NxPlayback.Source.ORIGINAL) labels[labels.length - 1] += " · NX";
+        boolean playNx = nxSource == NxPlayback.Source.NX;
         int t = Math.max(0, Arrays.asList(keys).indexOf(tab));
         tab = keys[t];
         final LinearLayout content;
-        if (wide) content = split(a, outer, g, missing == null, keys, labels, t, close);   // the game and its tabs at the left, the tab's page at the right
+        if (wide) content = split(a, outer, g, missing == null, keys, labels, t, close, playNx);
         else {
-            topBar(a, outer, g, missing == null, close);
+            topBar(a, outer, g, missing == null, close, playNx);
             Ui.add(outer, Ui.tabs(a, labels, t, k -> { tab = keys[k]; a.gameSettingsTop(); }), 4);
             content = outer;
         }
         if (missing != null) Ui.add(content, Ui.small(a, missing), 12);
+        if (tab.equals(STORAGE)) a.nxPlaybackCard(content, g, nxSource, convertible);
+        if (tab.equals(PERFORMANCE) && convertible)
+            a.nxAdvice(content, g, () -> { tab = STORAGE; a.gameSettingsTop(); });
         long played = Prefs.playedMs(a, id);
         if (played > 0) {
             long minutes = played / 60_000;
@@ -579,8 +584,8 @@ final class GameSettings {
                 .toggle(a, Prefs.psoAsync(a, id), (b, on) -> { Prefs.psoAsync(a, id, on); refresh[0].run(); })
                 .says(Tx.s(R.string.game_a_short_pop_in_not), Tx.s(R.string.game_made_when_first_drawn_may))));
         if (ShaderLibs.layerCovers(id, null)) advanced.add(layerSwitch(a, g, again));
-        advanced.add(new Ui.Setting(a, "💾", Tx.s(R.string.game_ram_saver), null).toggle(a, Prefs.ramSaver(a, id), (b, on) -> Prefs.ramSaver(a, id, on))   // GameActivity passes DM_VK_RAM_SAVER=1
-                .says(Tx.s(R.string.game_texture_data_in_a_file), Tx.s(R.string.game_texture_data_in_compressed_ram)));
+        advanced.add(new Ui.Setting(a, "💾", Tx.s(R.string.game_ram_saver), v -> ramSaver(a, g, again))   // Off / On / Strong; GameActivity passes DM_VK_RAM_SAVER=1 or 2
+                .value(dflt(Prefs.ownRamSaver(a, id), Prefs.ramSaverNames()[Prefs.ramSaverLevel(a, id)])).note(Tx.s(R.string.game_ram_saver_note)).chevron(a));
         advanced.add(new Ui.Setting(a, "⚡", Tx.s(R.string.common_use_fast_cores), null).toggle(a, Prefs.pinThreads(a, id), (b, on) -> Prefs.pinThreads(a, id, on))
                 .says(Tx.s(R.string.game_busy_threads_off_the_small), Tx.s(R.string.game_android_places_the_threads)));
         advanced.add(new Ui.Setting(a, "⏸️", Tx.s(R.string.game_pause_on_return), null).toggle(a, Prefs.pauseOnReturn(a, id), (b, on) -> Prefs.pauseOnReturn(a, id, on))
@@ -651,7 +656,7 @@ final class GameSettings {
      * The top bar of a game's page, wide or narrow: Back, the game's picture and its name (with its version and publisher once read) in 48 dp; on a narrow window
      * Play ends the bar (a wide window has it in the left column)
      */
-    private static void topBar(MainActivity a, LinearLayout outer, Game g, boolean play, Runnable close) {
+    private static void topBar(MainActivity a, LinearLayout outer, Game g, boolean play, Runnable close, boolean playNx) {
         LinearLayout bar = Ui.row(a);
         bar.addView(Ui.back(a, v -> close.run()), new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44)));
         TextView tile = Ui.tile(a, g.name, 40);
@@ -666,10 +671,11 @@ final class GameSettings {
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         name.setAccessibilityHeading(true);
         names.addView(name);
-        TextView meta = Ui.small(a, "");
+        String format = !play ? "" : playNx ? "NX" : Tx.s(R.string.nx_original);
+        TextView meta = Ui.small(a, format);
         meta.setTextSize(11);
         meta.setSingleLine(true);
-        meta.setVisibility(View.GONE);
+        meta.setVisibility(format.isEmpty() ? View.GONE : View.VISIBLE);
         names.addView(meta);
         bar.addView(names, Ui.weight());
         if (play) {   // Play: a round banana button, so the name keeps the room
@@ -677,8 +683,8 @@ final class GameSettings {
             b.setImageDrawable(Ui.icon(a, R.drawable.ic_play, R.color.bn_on_banana));
             b.setPadding(Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 6), Ui.dp(a, 10));   // the triangle looks centred a little right of its box
             b.setBackground(Ui.round(Ui.col(a, R.color.bn_banana), Ui.dp(a, 999), 0, 0));
-            b.setContentDescription(Tx.s(R.string.common_play));
-            b.setTooltipText(Tx.s(R.string.common_play));
+            b.setContentDescription(playLabel(playNx));
+            b.setTooltipText(playLabel(playNx));
             b.setClickable(true);
             b.setFocusable(true);
             b.setOnClickListener(Ui.clickFeedback(v -> a.launch(g)));
@@ -691,16 +697,20 @@ final class GameSettings {
         GameMeta.loadControl(new File(g.gameDir), Edition.control(a, g), ownCover ? null : g.titleId, m -> {   // no icon of its own: one from the internet (NetIcons)
             if (m.icon != null && !ownCover) Ui.tileIcon(tile, m.icon);
             String l = m.line();
-            if (l != null) { meta.setText(l); meta.setVisibility(View.VISIBLE); }
+            if (l != null) { meta.setText(format.isEmpty() ? l : format + " · " + l); meta.setVisibility(View.VISIBLE); }
         });
+    }
+
+    private static String playLabel(boolean playNx) {
+        return Tx.s(playNx ? R.string.nx_play_archive : R.string.nx_play_original);
     }
 
     /**
      * A wide window: a left column with Back and Play, the game's picture, name and version, and the tabs as a list; the right pane (MainActivity.newPane, which
      * scrolls on its own) is returned for the tab's page
      */
-    private static LinearLayout split(MainActivity a, LinearLayout outer, Game g, boolean play, String[] keys, String[] labels, int sel, Runnable close) {
-        topBar(a, outer, g, false, close);   // Back, the game's picture and its name; under it the left column and the page
+    private static LinearLayout split(MainActivity a, LinearLayout outer, Game g, boolean play, String[] keys, String[] labels, int sel, Runnable close, boolean playNx) {
+        topBar(a, outer, g, false, close, playNx);   // The wide layout shows the format on Play.
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.HORIZONTAL);
         Ui.add(outer, body, 8, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -711,10 +721,15 @@ final class GameSettings {
         ls.addView(left);
         body.addView(ls, new LinearLayout.LayoutParams(Ui.dp(a, 180), ViewGroup.LayoutParams.MATCH_PARENT));
         if (play) {
-            android.widget.Button b = Ui.button(a, Tx.s(R.string.common_play), Ui.Kind.PRIMARY, v -> a.launch(g));
+            android.widget.Button b = Ui.button(a, playLabel(playNx), Ui.Kind.PRIMARY, v -> a.launch(g));
+            b.setTextSize(14);
+            b.setMaxLines(2);
+            b.setPadding(Ui.dp(a, 9), Ui.dp(a, 5), Ui.dp(a, 9), Ui.dp(a, 5));
+            b.setMinHeight(Ui.dp(a, 44));
+            b.setMinimumHeight(Ui.dp(a, 44));
             b.setCompoundDrawablesRelativeWithIntrinsicBounds(Ui.icon(a, R.drawable.ic_play, R.color.bn_on_banana), null, null, null);
             b.setCompoundDrawablePadding(Ui.dp(a, 4));
-            left.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 44)));
+            left.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         for (int k = 0; k < keys.length; k++) {
             int i2 = k;
@@ -1254,6 +1269,10 @@ final class GameSettings {
                           DlssTune.sharpName(DlssTune.SHARP_DEFAULT), GameUpscaler.ownDlssSharp(a, g.titleId), v -> GameUpscaler.dlssSharp(a, g.titleId, v), done);
     }
 
+    private static void ramSaver(MainActivity a, Game g, Runnable done) {   // Prefs.ramSaverLevel (DM_VK_RAM_SAVER); read when the game starts
+        StepSlider.dialog(a, Tx.s(R.string.game_ram_saver), " · " + g.name, Prefs.ramSaverNames(), Prefs.ramSaverLevel(a, g.titleId), null, null, Prefs.ramSaverNames()[Prefs.ramSaverDefault(a, g.titleId)],
+                          Prefs.ownRamSaver(a, g.titleId), v -> Prefs.ramSaverLevel(a, g.titleId, v), done);
+    }
     private static void texDetail(MainActivity a, Game g, Runnable done) {   // soft textures (Prefs.texDetail: DM_VK_TEX_SOFT, DM_VK_TEX_SOFT_LEVELS); read when the game starts
         StepSlider.dialog(a, Tx.s(R.string.game_texture_detail), " · " + g.name, Prefs.texDetailNames(), Prefs.texDetail(a, g.titleId), null, null, Prefs.texDetailNames()[Prefs.texDetailDefault(g.titleId)],
                           Prefs.ownTexDetail(a, g.titleId), v -> Prefs.texDetail(a, g.titleId, v), done);

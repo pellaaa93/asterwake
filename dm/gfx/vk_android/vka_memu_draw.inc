@@ -209,13 +209,17 @@ static int occ_bind(const memu_ent *E) {
     return 1;
 }
 // A compute form's dispatch: its stage's bindings walked with the replay state of its draw, the arena and the records, its record's index, its indirect arguments
+// The arguments' place matters on Turnip: its compute shaders take gl_NumWorkGroups as constants loaded from the indirect buffer, which the GPU can only load from a
+// 16-byte boundary. From any other address (the record's words 3-5, 12 bytes in: every mesh dispatch) the driver waits for an idle GPU, copies the three words, waits
+// again and invalidates its caches, so no two mesh dispatches ran at once and each cost its own drain of the pipeline, whatever its size. The mesh arguments are
+// read from the record's copy at words 28-30 (DM_VK_MEMU_ARG_ALIGN, default 1; 0: words 3-5 as before). The records' buffer offset is a multiple of 64 or more
 static void memu_dispatch(const vka_dstate *d, int st, vka_shader *cs, const vka_layout *lay, VkPipeline p, int idx, uint32_t argw) {
     vka_res *r = g_wk.r[5]; int pool = 0; char why[200];
     int n = vka_walk(&d->b, st, cs->e, cs->b, cs->lib->h->ssbo_align, V.sb_align, rd_cb, NULL, r, 512, &pool, why, sizeof why);
     if (n < 0) { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 8) VRED("%s shader through compute %016llx: %s; skipped", st == 6 ? "task" : "mesh", (unsigned long long)cs->key, why); return; }
     for (int i = 0; i < n; i++) if ((r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG) && r[i].tid && (vka_tex_id_pending_rec(r[i].tid, r[i].dim) || (r[i].what == VKA_R_IMG && vka_tex_id_storage_pending(r[i].tid))))
         vka_tex_id_view(r[i].tid, g_cb, r[i].dim, wbf_view_of_binding(r[i].what == VKA_R_IMG, r[i].flags, DMSH_VK_BF_RW), NULL);   // (images first used: made now, outside the pass)
-    g_w.n = 0;
+    g_w.n = g_noutputs = g_atlas_n = 0;
     if (!stage_writes(d, st, cs, r, n, pool, NULL)) return;
     memu_write(VKA_MEMU_ARENA_BINDING, MB.arena, 0, VK_WHOLE_SIZE);
     memu_write(VKA_MEMU_REC_BINDING, MB.rec.buf, MB.rec.off, (VkDeviceSize)MEMU_MAX * VKA_MEMU_REC_WORDS * 4);
@@ -226,6 +230,7 @@ static void memu_dispatch(const vka_dstate *d, int st, vka_shader *cs, const vka
     vk.vkCmdPushConstants(g_cb, lay->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, VKA_MEMU_PUSH_BYTES, pc);
     vk.vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, p);
     vk.vkCmdDispatchIndirect(g_cb, MB.rec.buf, MB.rec.off + ((VkDeviceSize)idx * VKA_MEMU_REC_WORDS + argw) * 4);
+    outputs_written();
     if (vka_gp_active) {   // DM_VK_GPUPROF: the step names its task / mesh shaders, each with the workgroups the GPU decided (the record's count word, there since the
         // setup or distribution pass, copied into the arena's control buffer for the report); DM_VK_GPUPROF_MESH=1: each dispatch is a step of its own
         VkDeviceSize po = 0; const volatile uint32_t *pw = vka_memu_prof_word(&po);
@@ -347,7 +352,7 @@ int vka_memu_batch(int phase, const vka_dstate *d, const p_draw *dw, const uint8
     case MEMU_SETUP: memu_restart(); occ_prepare(); vka_barrier(g_cb); occ_build(); memu_helper(0); memu_bar(0); break;
     case MEMU_TASK: if (idx < MB.o.n && MB.e[idx].ok && MB.e[idx].tcs && !hollow) memu_dispatch(d, 6, MB.e[idx].tcs, &MB.e[idx].tl, MB.e[idx].tp, idx, VKA_MEMU_R_TASK_X); break;
     case MEMU_DIST: if (MB.ntask) { memu_bar(0); memu_helper(1); memu_bar(0); } break;
-    case MEMU_MESH: if (idx < MB.o.n && MB.e[idx].ok && !hollow) memu_dispatch(d, 7, MB.e[idx].mcs, &MB.e[idx].ml, MB.e[idx].mp, idx, VKA_MEMU_R_MESH_X); break;
+    case MEMU_MESH: if (idx < MB.o.n && MB.e[idx].ok && !hollow) memu_dispatch(d, 7, MB.e[idx].mcs, &MB.e[idx].ml, MB.e[idx].mp, idx, VKA_ENV("DM_VK_MEMU_ARG_ALIGN", 1) ? VKA_MEMU_R_MESH_XA : VKA_MEMU_R_MESH_X); break;
     case MEMU_END: memu_bar(1); vka_memu_n_batches++; vka_memu_n_draws += (uint64_t)MB.o.n; break;
     }
     return 1;

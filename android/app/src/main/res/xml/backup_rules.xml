@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android's backup and phone-to-phone transfer take (dataExtractionRules, Android 12 and later): the settings and the saves in app storage
+     (AppStorage.save: saves/<title ID> and saves/<title ID>_device). Nothing else: packs, shader caches, drivers and logs are gigabytes the app makes
+     again, and Google's cloud backup keeps 25 MB an app. Without these rules Android measured every file of the app's folder at each nightly backup. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="." />
+        <include domain="external" path="saves" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="." />
+        <include domain="external" path="saves" />
+    </device-transfer>
+</data-extraction-rules>

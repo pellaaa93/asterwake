@@ -66,6 +66,9 @@ fps_target	60
 # the default, Softer, and Full turns it off): on the AYN Thor (2026-12-09, aw395, 12-minute routes) image-making frames of 100 ms or more 26 -> 18, all frames of 100 ms or
 # more 77 -> 63, 3,645 images evicted instead of ~6,000 (smaller images: fewer made, more kept); peak GPU memory ~400 MB higher
 tex_soft	on
+# RAM saver starts Strong on devices of 8 GB, On on 12 GB (Prefs.ramSaverDefault; the player's pick stays): without it Android closes the game in Castle Town
+# or a few minutes in (AYN Thor held to 8 and 12 GB, 2026-12-10/11)
+ram_saver	on
 op_mode	handheld
 # The window crop the scene is upscaled into follows the operation mode and the Switch 2 graphics scale, not a window getter (README, Render size): the display state
 # (main+0x6502e0) takes the scale from oe::GetCurrentGraphicsScale (main+0xe376d8) and picks the crop from a size table (main+0x112c5e0, as Mario Kart World):
@@ -239,7 +242,7 @@ option	DM_VK_REPLAY_HOT	Faster graphics recording	Uses faster fence lookups and 
 option	DM_VK_PUSH_DELTA	Partial descriptor updates	Writes only changed graphics descriptors when the pipeline layout stays the same.	live
 option	DM_VK_FIRST_EDGES_AFTER_UPLOAD	Defer texture edge checks	Checks the edges of newly uploaded compressed textures after their first copy.	restart
 option	DM_VK_OOT_LIGHT_ATLAS_PREFETCH	Preload lighting atlases	Prepares baked-lighting textures when their sampled slots are registered.	live
-option	DM_VK_OCCLUSION	Skip occlusion counts	Every hidden-object test reads as visible, so Turnip no longer idles the GPU after each one: Hyrule Field 21.9-23.1 fps against 20.3-21.3, Castle Town 24.3 against 23.2-23.5	restart	value=0
+option	DM_VK_OCCLUSION	Skip occlusion counts	Every hidden-object test reads as visible, so Turnip no longer idles the GPU after each one: Hyrule Field 21.9-23.1 fps against 20.3-21.3, Castle Town 24.3 against 23.2-23.5. Not used on Adreno 8xx with Turnip, whose GPU hangs without them	restart	value=0
 option	DM_VK_PROFILE_EDITS	Shader edits	This profile's checked shader edits: Castle Town ran 19.4 fps with them, 7.7 without, on the Thor	restart
 option	DM_VK_MESH_PAYLOAD_DIRECT	Direct mesh payload reads	Mesh shader reads the translator can resolve go straight to the payload	restart
 option	DM_QOS_MAP	Favor game threads	The game's main threads run ahead of its loading threads: worst frame 82-89 ms against 110-121 in Castle Town	restart

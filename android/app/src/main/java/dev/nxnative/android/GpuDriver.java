@@ -74,7 +74,7 @@ final class GpuDriver {
 
     /** The picked driver, null = the system's (also when the picked one was removed) */
     static Info selected(Context c) {
-        String s = Prefs.of(c).getString("gpu_driver", "");
+        String s = Prefs.of(c).getString("gpu_driver", ThorProfile.mainDefault());   // "" once the player picks the system's
         if (s.isEmpty()) return null;
         for (Info i : installed(c)) if (i.dir.getName().equals(s)) return i;
         return null;

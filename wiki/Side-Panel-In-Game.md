@@ -26,7 +26,7 @@ A hint at the right edge shows how, once after install. With a controller: in th
 - **Upscaling quality** and **Graphics quality** (Fire Emblem: Fortune's Weave), under the Upscaler.
 - **Dynamic resolution**: a slider from Off to 30 % (Donkey Kong Bananza).
 - **Frame generation**: the on switch, target, multiplier and motion estimation resolution ([Settings: Performance](Settings-Performance#frame-generation)).
-- The game's own **live** switches, if its profile has any. Ocarina of Time has four sliders here, each starting at Auto: **Draw distance**, **Shadow range**, **Foliage distance** and **Model detail distance** ([the game's page](Game-Zelda-Ocarina-of-Time)). They apply at once and are saved for the next start.
+- The game's own **live** switches, if its profile has any. Ocarina of Time has three sliders here, each starting at Auto: **Shadow range**, **Foliage distance** and **Model detail distance** ([the game's page](Game-Zelda-Ocarina-of-Time)). They apply at once and are saved for the next start.
 
 The live lines in this section (the frame rate now) refresh twice a second while it shows.
 

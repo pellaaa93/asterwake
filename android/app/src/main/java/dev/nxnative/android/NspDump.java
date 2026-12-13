@@ -58,7 +58,6 @@ final class NspDump implements Closeable {
             progress.accept(restoredBytes);
         });
         entry.restoredHash = hash.digest();
-        need(entry.name.startsWith(Nsp.hex(entry.restoredHash, 0) + "."), entry.name + ": reconstructed NCA content ID mismatch");
         Nup.Source restored = new Nup.Source(temp.getChannel(), size, "", null);
         return new View(size, restored::read);
     }
@@ -94,6 +93,9 @@ final class NspDump implements Closeable {
             need(names.add(e.name), "Duplicate archive entry " + e.name);
             e.off = mapped.map(bytes);
             e.size = bytes.size;
+            if (e.restoredHash != null)
+                need(Nsp.matchesDigest(mapped, e, stopped, d -> e.name.startsWith(Nsp.hex(d, 0) + ".")),
+                        e.name + ": reconstructed NCA content ID mismatch");
         }
         return entries;
     }

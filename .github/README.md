@@ -137,6 +137,7 @@ such as the bundled Turnip) and your own dump of the game. Most games want 12 GB
 download this repository and double-click `scripts\bananative.bat` (Windows) or `scripts/bananative.command` (Mac).
 Pick the game, click **Prepare**, then copy the game folder to the phone with the pack next to it
 (`<title ID>-work/android-pack`) and add the game. Mac is tested; Windows is not yet tested on a real PC.
+You can also import a decrypted `.nx` archive on a computer. [NXFormat import guide](../docs/guides/pc-mac-packing.md#import-an-nxformat-archive)
 
 **Updating:** from 1.0.0 on, the app checks Asterwake's [releases](https://github.com/Link-248/asterwake/releases)
 when it starts and offers a newer one; the download is checked against its SHA-256 before it installs. Preview 9 and

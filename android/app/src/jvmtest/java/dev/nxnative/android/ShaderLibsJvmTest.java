@@ -36,6 +36,11 @@ public final class ShaderLibsJvmTest {
                 System.out.println(h == null ? "header null" : "header " + String.join("\t", h.chain, h.vkChain, h.game, h.inputs, h.abi));
                 break;
             }
+            case "scan": {
+                File f = ShaderLibs.playableScan(new File(a[1]), a[2], a[3], a[4], a[5], Integer.parseInt(a[6]));
+                System.out.println("scan " + (f == null ? "none" : f.getParentFile().getName()));
+                break;
+            }
             case "playable": {
                 File f = a.length > 5 ? ShaderLibs.playable(new File(a[1]), a[2], a[3], a[4], a[5]) : ShaderLibs.playable(new File(a[1]), a[2], a[3], a[4]);
                 System.out.println("playable " + (f == null ? "none" : f.getParentFile().getName()));

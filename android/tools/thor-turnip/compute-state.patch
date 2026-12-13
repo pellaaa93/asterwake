@@ -1,0 +1,31 @@
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -5658,10 +5658,14 @@
+    VK_FROM_HANDLE(tu_pipeline, pipeline, _pipeline);
+ 
+    if (pipelineBindPoint == VK_PIPELINE_BIND_POINT_COMPUTE) {
+-      cmd->state.shaders[MESA_SHADER_COMPUTE] =
+-         pipeline->shaders[MESA_SHADER_COMPUTE];
+-      tu_cs_emit_state_ib(&cmd->cs,
+-                          pipeline->shaders[MESA_SHADER_COMPUTE]->state);
++      struct tu_shader *shader = pipeline->shaders[MESA_SHADER_COMPUTE];
++      /* Already in the registers: mesh shaders run as compute make hundreds of
++       * dispatches a frame with the same few pipelines in a row.
++       */
++      if (cmd->state.shaders[MESA_SHADER_COMPUTE] != shader ||
++          cmd->state.compute_program_stale)
++         tu_cs_emit_state_ib(&cmd->cs, shader->state);
++      cmd->state.shaders[MESA_SHADER_COMPUTE] = shader;
+       cmd->state.compute_load_state = pipeline->load_state;
+       return;
+    }
+@@ -6507,6 +6511,8 @@
+ {
+    VK_FROM_HANDLE(tu_cmd_buffer, cmd, commandBuffer);
+    VkResult result;
++
++   cmd->state.compute_program_stale = true;
+ 
+    assert(commandBufferCount > 0);
+ 

@@ -27,10 +27,10 @@ class GameSettingsPage(unittest.TestCase):
     def test_every_setting_reachable(self):
         for call in ('presets(a, g, again)', 'resolution(a, g, again)', 'scene(a, g, again)', 'upscaler(a, g, again)', 'sharpness(a, g, again)', 'dlssMode(a, g, again)',
                      'clarity(a, g, again)', 'dlssSharp(a, g, again)', 'display(a, g, again)', 'aspect(a, g, again)', 'cap(a, g, again)', 'drs(a, g, again)',
-                     'driver(a, g, again)', 'gpuTiming(a, g, again)', 'language(a, g, again)', 'consoleMode(a, g, again)', 'xbox(a, g, again)', 'PadMapUi.forGame(a, g, again)', 'env(a, g, again)',
+                     'driver(a, g, again)', 'gpuTiming(a, g, again)', 'ramSaver(a, g, again)', 'language(a, g, again)', 'consoleMode(a, g, again)', 'xbox(a, g, again)', 'PadMapUi.forGame(a, g, again)', 'env(a, g, again)',
                      'Prefs.resetGame(a, id)', 'Prefs.backToRecommended(a, id)'):
             self.assertIn(call, self.gs, f'{call}: its row is gone')
-        for setter in ('fullVegetation', 'skipLayers', 'hold60', 'decouple', 'instancedDraws', 'classicPasses', 'keepGpuUp', 'psoAsync', 'ramSaver', 'pauseOnReturn', 'pinThreads'):
+        for setter in ('fullVegetation', 'skipLayers', 'hold60', 'decouple', 'instancedDraws', 'classicPasses', 'keepGpuUp', 'psoAsync', 'pauseOnReturn', 'pinThreads'):
             self.assertIn(f'Prefs.{setter}(a, id, on)', self.gs, f'{setter}: its switch is gone')
         self.assertIn('Prefs.rumbleOwn(a, id, ', self.gs)
         self.assertIn('Prefs.gameOption(a, id, opt.env, checked)', self.gs, "the profile's options")
@@ -47,14 +47,15 @@ class GameSettingsPage(unittest.TestCase):
 
     def test_ram_saver_and_texture_detail(self):   # RAM saver is one switch; Texture detail (soft textures) is its own Picture row; old Strong moves to both, once
         prefs = (SRC / 'Prefs.java').read_text(encoding='utf-8')
-        self.assertIn('return of(c).getBoolean(gameKey("ram_saver2", titleId), false);', prefs, 'the old RAM saver is not carried over')
+        self.assertIn('if (p.contains(gameKey("ram_saver2", titleId))) return p.getBoolean(gameKey("ram_saver2", titleId), false) ? 1 : 0;', prefs, 'a stored switch is On or Off, never Strong')
+        self.assertIn('if (pr == null || !pr.ramSaver) return 0;', prefs, 'never set: Off unless the profile asks for RAM saver (game.tsv ram_saver on)')
+        self.assertIn('return m.totalMem <= (9L << 30) ? 2 : m.totalMem <= (12L << 30) ? 1 : 0;', prefs, 'such a game: Strong on 8 GB or less, On on 12 GB')
         self.assertIn('if (strong && !ownTexDetail(c, titleId)) texDetail(c, titleId, 2);', prefs, 'Strong starts Texture detail at Softest')
-        self.assertRegex(prefs, r'GAME_SETTINGS = \{[^}]*"ram_saver_strong", "ram_saver2"', 'Reset to defaults clears the old and new keys')
+        self.assertRegex(prefs, r'GAME_SETTINGS = \{[^}]*"ram_saver_strong", "ram_saver2", "ram_saver_level"', 'Reset to defaults clears the old and new keys')
         act = (SRC / 'GameActivity.java').read_text(encoding='utf-8')
-        self.assertIn('if (Prefs.ramSaver(this, id)) env.add("DM_VK_RAM_SAVER=1");', act)
+        self.assertIn('if (Prefs.ramSaver(this, id)) env.add("DM_VK_RAM_SAVER=" + Prefs.ramSaverLevel(this, id));', act, 'On passes 1, Strong 2')
         self.assertNotIn('env.add("DM_VK_TEX_SOFT', act, 'Texture detail is the Advanced rows: they come with the Advanced lines, once')
         self.assertIn('texDetail(c, titleId, null);   // (kept in its Advanced rows', prefs, 'Reset to defaults resets Texture detail')
-        self.assertNotIn('DM_VK_RAM_SAVER=2', act, 'Strong is gone')
         self.assertIn('picture.add(new Ui.Setting(a, "🧶", "Texture detail", v -> texDetail(a, g, again))', self.gs, 'a Picture row for every game')
         self.assertIn('return p != null && p.texSoft ? 1 : 0;', prefs, 'the default is Full unless the profile says tex_soft on')
 

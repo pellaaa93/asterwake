@@ -77,7 +77,7 @@ public final class GpuPrepareService extends Service {
                 if (Prefs.fp16(this, title)) { env.add("TU_DEBUG=fp16"); env.add("FD_MESA_DEBUG=fp16"); }
                 Native.selftestEnv(env.toArray(new String[0]));
                 int rc = Native.prepareCompute();
-                outcome = rc == 0 ? "complete" : "failed";
+                outcome = rc == 0 ? "complete" : rc == 1 ? "again" : "failed";   // (1: over the memory or map limit)
                 result = "GPU import preparation returned " + rc + "; graphics pipelines require recorded draw state; log: " + log;
             } catch (Exception | LinkageError e) {
                 result = (capture ? "Shader capture unavailable: " : "GPU import preparation unavailable: ") + e.getMessage();
@@ -235,19 +235,23 @@ public final class GpuPrepareService extends Service {
 
     static final class Result {
         final String message;
-        final boolean cancelled, complete;
+        final boolean cancelled, complete, again;   // again: the process ended, or stopped at its memory limit: a new one goes on
         Result(String message, String outcome) {
             this.message = message;
             cancelled = "cancelled".equals(outcome) || "busy".equals(outcome);
             complete = "complete".equals(outcome);
+            again = "again".equals(outcome);
         }
     }
 
     static Result run(Context context, Job job, BooleanSupplier cancelled) throws InterruptedException {
         Bundle data = new Bundle(); data.putString("title", job.titleId());
         data.putString("pack", job.pack().getPath());
-        data.putString("log", new File(new File(job.dir(), "logs"), "gpu.log").getPath());
-        return run(context, data, cancelled, null);
+        File log = new File(new File(job.dir(), "logs"), "gpu.log");
+        data.putString("log", log.getPath());
+        Result result = run(context, data, cancelled, null);
+        if (result.complete || result.cancelled) return result;
+        return new Result(result.message + "\nGPU preparation log: " + log, result.again ? "again" : "failed");
     }
 
     static Result run(Context context, Bundle requestData, BooleanSupplier cancelled,
@@ -258,22 +262,32 @@ public final class GpuPrepareService extends Service {
         CountDownLatch exited = new CountDownLatch(1);
         java.util.concurrent.atomic.AtomicReference<IBinder> remote = new java.util.concurrent.atomic.AtomicReference<>();
         java.util.concurrent.atomic.AtomicInteger capturePid = new java.util.concurrent.atomic.AtomicInteger();
-        Result[] result = {new Result("GPU preparation service disconnected", "failed")};
+        Result pending = new Result("GPU preparation ended without a reply", "failed");
+        java.util.concurrent.atomic.AtomicReference<Result> result = new java.util.concurrent.atomic.AtomicReference<>(pending);
+        // A compiler that exits can resume with the next shader. A binding failure never started a pass.
+        java.util.function.Consumer<String> disconnect = reason -> {
+            result.compareAndSet(pending, new Result(reason, remote.get() == null ? "failed" : "again"));
+            done.countDown();
+        };
         Messenger reply = new Messenger(new Handler(Looper.getMainLooper(), message -> {
             Bundle data = message.getData();
-            result[0] = new Result(data.getString("result"), data.getString("outcome"));
+            result.set(new Result(data.getString("result"), data.getString("outcome")));
             done.countDown(); return true;
         }));
         ServiceConnection connection = new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName name, IBinder binder) {
                 if (closing.get() || done.getCount() == 0 || !remote.compareAndSet(null, binder)) return;
-                try { binder.linkToDeath(() -> { exited.countDown(); done.countDown(); }, 0); }
-                catch (RemoteException e) { exited.countDown(); done.countDown(); return; }
+                IBinder.DeathRecipient death = () -> {
+                    disconnect.accept("GPU preparation process exited before returning a result");
+                    exited.countDown();
+                };
+                try { binder.linkToDeath(death, 0); }
+                catch (RemoteException e) { death.binderDied(); return; }
                 if (poll != null) {
                     capturePid.set(compilerPid(context));
                     boolean cancel = cancelled.getAsBoolean();
                     if (closing.get() || cancel || capturePid.get() <= 0) {
-                        if (cancel) result[0] = new Result("Shader capture cancelled", "cancelled");
+                        if (cancel) result.set(new Result("Shader capture cancelled", "cancelled"));
                         done.countDown();
                         return;
                     }
@@ -281,11 +295,17 @@ public final class GpuPrepareService extends Service {
                 Message request = Message.obtain(null, 1); request.replyTo = reply;
                 request.setData(requestData);
                 try { new Messenger(binder).send(request); }
-                catch (RemoteException e) { result[0] = new Result("GPU preparation service: " + e, "failed"); done.countDown(); }
+                catch (RemoteException e) { disconnect.accept("Could not send the GPU preparation request: " + e); }
             }
-            @Override public void onServiceDisconnected(ComponentName name) { done.countDown(); }
-            @Override public void onBindingDied(ComponentName name) { done.countDown(); }
-            @Override public void onNullBinding(ComponentName name) { done.countDown(); }
+            @Override public void onServiceDisconnected(ComponentName name) {
+                disconnect.accept("GPU preparation service disconnected before returning a result");
+            }
+            @Override public void onBindingDied(ComponentName name) {
+                disconnect.accept("Android ended the GPU preparation service binding");
+            }
+            @Override public void onNullBinding(ComponentName name) {
+                disconnect.accept("GPU preparation service returned an empty binding");
+            }
         };
         boolean bound = context.bindService(new Intent(context, GpuPrepareService.class), connection, Context.BIND_AUTO_CREATE);
         Result answer;
@@ -293,11 +313,11 @@ public final class GpuPrepareService extends Service {
             if (!bound) return new Result("GPU preparation service could not bind", "failed");
             for (;;) {
                 boolean finished = done.await(100, TimeUnit.MILLISECONDS);
-                if (finished && poll == null) { answer = result[0]; break; }
+                if (finished && poll == null) { answer = result.get(); break; }
                 if (cancelled.getAsBoolean()) { answer = new Result("GPU preparation cancelled", "cancelled"); break; }
                 answer = poll == null ? null : poll.get();
                 if (answer != null) break;
-                if (finished) { answer = result[0]; break; }
+                if (finished) { answer = result.get(); break; }
             }
         } finally {
             // Unbinding schedules onUnbind; it does not wait for the remote process or its
@@ -320,7 +340,7 @@ public final class GpuPrepareService extends Service {
                 if (pid > 0 && pid == compilerPid(context) && compiler != null && compiler.isBinderAlive())
                     android.os.Process.killProcess(pid);
                 dead = awaitExit(exited, true);
-                if (!dead) answer = new Result("GPU preparation service disconnected", "failed");
+                if (!dead) answer = new Result("GPU preparation process did not exit after stopping", "failed");
             }
             if (dead && capturePid.get() > 0) {
                 Job.deleteTree(new File(requestData.getString("scratch")));

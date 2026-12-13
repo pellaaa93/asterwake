@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "name": "Turnip_c5ef4bd_universal_oq",
+  "description": "Mesa c5ef4bd for Adreno 6xx, 7xx and 8xx: device support from StevenMXZ's Turnip v27.0.0-R3 (without its two Adreno 740 UBWC patches), plus Asterwake's pipeline-library and by-reference pipeline cache patches and a fixed cache ID. Less memory: one copy of each shader's code, smaller compiler tables and, where the app asks, image memory of its own pages.",
+  "author": "Mesa contributors; StevenMXZ and contributors (device patches); Asterwake build",
+  "packageVersion": "1",
+  "vendor": "Mesa",
+  "driverVersion": "27.0.0-devel-c5ef4bd-universal-aw",
+  "minApi": 30,
+  "libraryName": "libvulkan_freedreno.so"
+}

@@ -1,11 +1,11 @@
 #!/bin/sh
-# build.sh <mesa checkout> <work dir> [plain|oq|sparse]: the Thor's bundled Turnip (NX_THOR_DRIVER). Mesa at MESA_COMMIT with quickcap.patch (pipeline libraries holding one
+# build.sh <mesa checkout> <work dir> [plain|oq|sparse]: our Turnip of Mesa 944ddb8, the bundled driver until aw404 (since then universal/build-universal.sh's). Mesa at MESA_COMMIT with quickcap.patch (pipeline libraries holding one
 # shader half, the step a draw waits on, stop the shader optimizer after 2 rounds; whole pipelines get every round), a KGSL release build tuned for
 # Cortex-X3, stripped and zipped with meta.json as <work dir>/turnip-944ddb8-aw.zip. With plain: the same build without the patch (meta-plain.json,
-# <work dir>/turnip-944ddb8.zip), bundled beside it to compare against (NX_THOR_DRIVER_PLAIN). With oq: the patched build plus oqnowfi.patch, no wait for idle after
+# <work dir>/turnip-944ddb8.zip), to compare against. With oq: the patched build plus oqnowfi.patch, no wait for idle after
 # each occlusion query end, and pcache-ref.patch, pipeline cache entries left in the host's mapped file until a pipeline asks for them (meta-oq.json,
-# <work dir>/turnip-944ddb8-oq.zip, NX_THOR_DRIVER_OQ; the Thor's default since aw391). With sparse: the patched build plus sparse.patch,
-# sparse residency images on the A740 too (meta-sparse.json, <work dir>/turnip-944ddb8-sparse.zip, NX_THOR_DRIVER_SPARSE). The checkout must be clean.
+# <work dir>/turnip-944ddb8-oq.zip, NX_THOR_DRIVER_OQ, bundled as the backup; the Thor's default from aw391 to aw403). With sparse: the patched build plus sparse.patch,
+# sparse residency images on the A740 too (meta-sparse.json, <work dir>/turnip-944ddb8-sparse.zip; not bundled since aw404). The checkout must be clean.
 # Needs ANDROID_NDK_HOME (r28), meson, ninja and bison 3 or newer on PATH. A rebuild does not reproduce the zip byte for byte: put its SHA-256 in build.gradle.
 set -eu
 MESA_COMMIT=944ddb88a181fdc2b9545e17356b00854f2f2518

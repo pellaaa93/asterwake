@@ -56,6 +56,7 @@ class ThorLowerScreen extends Activity {
     static class Text { void setText(Object s) {} }
     Text rates, times;
     void loadCover(Handler session, Intent intent) {}
+    void hideApps() {}
     FIELDS
     LIFECYCLE
     static void finishRead(int index) {
@@ -197,6 +198,77 @@ class KeyboardOverLowerScreen(unittest.TestCase):
         end = end[end.index('    private void endProcess()'):end.index('    private static final long END_COVER_MS')]
         self.assertLess(end.index('ThorLowerScreen.release(this)'), end.index('killProcess'))
         self.assertLess(end.index('ThorLowerScreen.coverGone()'), end.index('killProcess'))
+
+
+class KeysBackFromLowerScreen(unittest.TestCase):
+    """Issue 19: the lower screen in front with only the cover on it, which takes no key, ended in "isn't responding"."""
+
+    @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'JDK required')
+    def test_keys_return_to_the_game(self):
+        src = ACTIVITY.read_text()
+        fix = src[src.index('    private static final int KEYS_BACK_MS'):src.index('    @Override public void onWindowFocusChanged')]
+        lower = ACTIVITY.with_name('ThorLowerScreen.java').read_text()
+        back = lower[lower.index('    static void returnKeys('):]
+        back = back[:back.index('\n    }') + 6]
+        code = '''
+class Activity { void onTopResumedActivityChanged(boolean top) {} }
+class Handler {
+    Runnable due;
+    void removeCallbacks(Runnable r) { if (due == r) due = null; }
+    void postDelayed(Runnable r, long ms) { assert ms < 5000; due = r; }
+}
+class ThorLowerScreen {
+    static GameActivity game; static ThorLowerScreen lower; static int returned;
+    boolean resumed;
+    static void toFront(GameActivity a) { returned++; }
+    RETURN
+}
+class GameActivity extends Activity {
+    final Handler ui = new Handler();
+    boolean resumedNow = true;
+    FIX
+}
+public class KeysTest {
+    static int after(GameActivity a, boolean top) {   // how often the game came to the front for this change
+        int before = ThorLowerScreen.returned;
+        a.onTopResumedActivityChanged(top);
+        Runnable r = a.ui.due; a.ui.due = null;
+        if (r != null) r.run();
+        return ThorLowerScreen.returned - before;
+    }
+    public static void main(String[] args) {
+        GameActivity a = new GameActivity();
+        ThorLowerScreen.game = a;
+        assert after(a, false) == 0 : "no cover";
+        ThorLowerScreen.lower = new ThorLowerScreen();
+        assert after(a, false) == 0 : "an app open over the cover keeps its keys";
+        ThorLowerScreen.lower.resumed = true;
+        assert after(a, false) == 1 : "only the cover is there";
+        assert after(a, true) == 0 : "the game in front is left alone";
+        a.resumedNow = false;
+        assert after(a, false) == 0 : "a game in the background stays there";
+        a.resumedNow = true;
+        a.onTopResumedActivityChanged(false);
+        assert after(a, true) == 0 : "it came back by itself";
+    }
+}
+'''.replace('FIX', fix.replace('@Override public void', 'public void')).replace('RETURN', back)
+        with tempfile.TemporaryDirectory() as tmp:
+            java = Path(tmp) / 'KeysTest.java'
+            java.write_text(code)
+            subprocess.run(['javac', str(java)], check=True, cwd=tmp)
+            subprocess.run(['java', '-ea', '-cp', tmp, 'KeysTest'], check=True)
+
+
+class AppsOnLowerScreen(unittest.TestCase):
+    """Holding the cover lists the player's apps: the window must take touches (but never the focus), and Android must let the app see the others."""
+    def test_cover_can_be_held(self):
+        lower = ACTIVITY.with_name('ThorLowerScreen.java').read_text()
+        self.assertNotIn('FLAG_NOT_TOUCHABLE', lower)
+        pause = lower[lower.index('    @Override protected void onPause()'):]
+        self.assertIn('hideApps();', pause[:pause.index('\n    }')])
+        manifest = (REPO / 'android/app/src/main/AndroidManifest.xml').read_text()
+        self.assertIn('android.intent.category.LAUNCHER', manifest[manifest.index('<queries>'):manifest.index('</queries>')])
 
 
 class FrontendStartsOnTop(unittest.TestCase):

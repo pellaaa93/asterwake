@@ -49,11 +49,15 @@ final class Prefs {
     static boolean debugLogs(Context c) { return of(c).getBoolean("debug_logs", false); }
     static void debugLogs(Context c, boolean on) { of(c).edit().putBoolean("debug_logs", on).commit(); }
 
-    /** Shader workers (Settings, every game): the Prepare job's shaders step runs this many worker interpreters (PackService DMSH_VK_PROCS), 1 to 8, 7 by default. Until
-     *  0.3.51-aw209 it was one per big and mid core, at most 4: the Thor's fifth fast core and its 3 little cores sat idle (Kirby, 256 shaders a minute at 4) */
-    static final int SHADER_WORKERS_MAX = 8;
-    static int shaderWorkers(Context c) { return Math.max(1, Math.min(SHADER_WORKERS_MAX, of(c).getInt("shader_workers", 7))); }
+    /** Zero means Auto. Keep explicit choices as ceilings, even if today's limit is lower. */
+    static int shaderWorkers(Context c) { return Math.max(0, of(c).getInt("shader_workers", 0)); }
     static void shaderWorkers(Context c, int n) { of(c).edit().putInt("shader_workers", n).commit(); }
+    static int shaderWorkerLimit(Context c, int requested) {
+        android.app.ActivityManager.MemoryInfo m = new android.app.ActivityManager.MemoryInfo();
+        c.getSystemService(android.app.ActivityManager.class).getMemoryInfo(m);
+        return PackPolicy.shaderWorkers(requested, Runtime.getRuntime().availableProcessors(), m.availMem, m.threshold,
+                m.lowMemory, LayerWatch.thermal(c));
+    }
 
     /** Home's tile order the player chose (GameOrder: game ids, one per line); empty: the order the games were added in */
     static java.util.List<String> gameOrder(Context c) { return GameOrder.decode(of(c).getString("game_order", "")); }
@@ -297,7 +301,7 @@ final class Prefs {
     /** The recommended frame rate cap as the launcher stores it (Recommend.cap), null for none */
     static Integer recCap(Context c, String titleId) { return Recommend.cap(rec(c, titleId, Recommend.FPS_CAP), limited(titleId)); }
     /** Game settings › Reset to defaults: every choice of the game's own back to the main screen's default (Extra environment's lines stay) */
-    static final String[] GAME_SETTINGS = {"window", "op_mode", "render_pct", "gfx_quality", "fps_cap", "fps_locker", "gpu_driver", "gpu_ts", "pause_return", "ndsr_choice2", "ndsr_sharp", "drs2", "ram_saver", "ram_saver_strong", "ram_saver2", "decouple", "hold60", "vk_adpf_span_any", "full_vegetation", "gsr2_clarity", "dlss_sharp", "dlss_mode", "scene_res", "res_preset", "aspect", "cheats", "screen_scale", "custom_card"};
+    static final String[] GAME_SETTINGS = {"window", "op_mode", "render_pct", "gfx_quality", "fps_cap", "fps_locker", "gpu_driver", "gpu_ts", "pause_return", "ndsr_choice2", "ndsr_sharp", "drs2", "ram_saver", "ram_saver_strong", "ram_saver2", "ram_saver_level", "decouple", "hold60", "vk_adpf_span_any", "full_vegetation", "gsr2_clarity", "dlss_sharp", "dlss_mode", "scene_res", "res_preset", "aspect", "cheats", "screen_scale", "custom_card"};
     static void resetGame(Context c, String titleId) {
         SharedPreferences.Editor e = of(c).edit();
         for (String k : GAME_SETTINGS) e.remove(gameKey(k, titleId));
@@ -420,7 +424,7 @@ final class Prefs {
         if (setting.equals(Recommend.RES_PRESET)) { ResPresets.Preset p = ResPresets.of(ResPresets.presets(Profile.of(titleId)), v); return p == null ? v : p.label; }
         if (setting.equals(Recommend.DRIVER)) {
             if (v.equals("system")) return "System";
-            for (GpuDriver.Info i : GpuDriver.installed(c)) if (i.dir.getName().equals(v)) return i.name;
+            for (GpuDriver.Info i : GpuDriver.installed(c)) if (i.dir.getName().equals(v)) return i.label();
         }
         if (v.equals("on") || v.equals("off")) return v.equals("on") ? "On" : "Off";
         if (setting.equals(Recommend.UPSCALER)) {
@@ -652,8 +656,34 @@ final class Prefs {
      * RAM saver (per game, off by default): DM_VK_RAM_SAVER=1 trims the Vulkan texture cache to keep the process under 70% of the phone's RAM, with one background
      * compile in play. Lines in env.txt or the game's own lines win.
      */
-    static boolean ramSaver(Context c, String titleId) { strongMoved(c, titleId); return of(c).getBoolean(gameKey("ram_saver2", titleId), false); }
-    static void ramSaver(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("ram_saver2", titleId), on).commit(); }
+    static boolean ramSaver(Context c, String titleId) { return ramSaverLevel(c, titleId) > 0; }
+    /** 0 Off, 1 On, 2 Strong (DM_VK_RAM_SAVER=2: also softest textures, shorter view distances in games that have them, fewer pipelines made ahead). "ram_saver_level"
+     *  holds the player's choice; an older stored switch ("ram_saver2") is On or Off as it was, never Strong. Never set: ramSaverDefault */
+    static int ramSaverLevel(Context c, String titleId) {
+        strongMoved(c, titleId);
+        SharedPreferences p = of(c);
+        if (p.contains(gameKey("ram_saver_level", titleId))) return Math.max(0, Math.min(2, p.getInt(gameKey("ram_saver_level", titleId), 0)));
+        if (p.contains(gameKey("ram_saver2", titleId))) return p.getBoolean(gameKey("ram_saver2", titleId), false) ? 1 : 0;
+        return ramSaverDefault(c, titleId);
+    }
+    static boolean ownRamSaver(Context c, String titleId) { return of(c).contains(gameKey("ram_saver_level", titleId)) || of(c).contains(gameKey("ram_saver2", titleId)); }
+    /** v null: back to the default */
+    static void ramSaverLevel(Context c, String titleId, Integer v) {
+        SharedPreferences.Editor e = of(c).edit().remove(gameKey("ram_saver2", titleId));
+        if (v == null) e.remove(gameKey("ram_saver_level", titleId)); else e.putInt(gameKey("ram_saver_level", titleId), v);
+        e.commit();
+    }
+    /** Off, unless the game's profile asks for it (game.tsv ram_saver on: Ocarina of Time): then Strong on a device of 8 GB or less (MemTotal at most 9 GiB), On on one of 12 GB */
+    static int ramSaverDefault(Context c, String titleId) {
+        Profile pr = Profile.of(titleId);
+        if (pr == null || !pr.ramSaver) return 0;
+        android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+        if (am == null) return 0;
+        android.app.ActivityManager.MemoryInfo m = new android.app.ActivityManager.MemoryInfo();
+        am.getMemoryInfo(m);
+        return m.totalMem <= (9L << 30) ? 2 : m.totalMem <= (12L << 30) ? 1 : 0;
+    }
+    static String[] ramSaverNames() { return new String[] {Tx.s(R.string.game_ram_saver_off), Tx.s(R.string.game_ram_saver_on), Tx.s(R.string.game_ram_saver_strong)}; }
     /** Until 2026-12-09 RAM saver had two switches. "ram_saver" is not carried over (soft textures, the part that helped, are everyone's default now); Strong
      *  ("ram_saver_strong") becomes RAM saver on with Texture detail Softest, once */
     private static void strongMoved(Context c, String titleId) {

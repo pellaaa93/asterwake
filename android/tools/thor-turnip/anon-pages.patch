@@ -1,0 +1,199 @@
+diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -3166,7 +3166,7 @@
+       global_size += TU_BORDER_COLOR_COUNT * sizeof(struct bcolor_entry);
+ 
+    tu_bo_suballocator_init(
+-      &device->pipeline_suballoc, device, 128 * 1024,
++      &device->pipeline_suballoc, device, 1024 * 1024,
+       static_cast<enum tu_bo_alloc_flags>(TU_BO_ALLOC_GPU_READ_ONLY |
+                                           TU_BO_ALLOC_ALLOW_DUMP |
+                                           TU_BO_ALLOC_INTERNAL_RESOURCE),
+@@ -3916,6 +3916,22 @@
+       if (wsi_info && wsi_info->implicit_sync)
+          alloc_flags |= TU_BO_ALLOC_IMPLICIT_SYNC;
+ 
++      /* A private hint: memory the CPU never maps, to be made of the process's
++       * own pages (bo_init_new_anon()). *made is set to 1 when it was.
++       */
++      struct anon_pages_hint {
++         VkStructureType sType; /* 1000999001 */
++         const void *pNext;
++         int *made;
++      };
++      const struct anon_pages_hint *anon_hint = NULL;
++      vk_foreach_struct_const(sType, ext, pAllocateInfo->pNext) {
++         if ((uint32_t) sType == 1000999001u) {
++            anon_hint = (const struct anon_pages_hint *) ext;
++            alloc_flags |= TU_BO_ALLOC_ANON_PAGES;
++         }
++      }
++
+       char name[64] = "vkAlloc()";
+       if (device->bo_sizes)
+          snprintf(name, ARRAY_SIZE(name), "vkAlloc(%ldkb)",
+@@ -3927,6 +3943,11 @@
+                                pAllocateInfo->allocationSize, alignment,
+                                client_address,
+                                name);
++
++#ifdef TU_HAS_KGSL
++      if (anon_hint && result == VK_SUCCESS && !mem->lazy && mem->bo->anon_map)
++         p_atomic_set(anon_hint->made, 1);
++#endif
+    }
+ 
+    if (result == VK_SUCCESS && !mem->lazy) {
+diff --git a/src/freedreno/vulkan/tu_knl.h b/src/freedreno/vulkan/tu_knl.h
+--- a/src/freedreno/vulkan/tu_knl.h
++++ b/src/freedreno/vulkan/tu_knl.h
+@@ -30,6 +30,7 @@
+    TU_BO_ALLOC_SHAREABLE = 1 << 5,
+    TU_BO_ALLOC_IMPLICIT_SYNC = 1 << 6,
+    TU_BO_ALLOC_NO_32B_ROLLOVER = 1 << 7,
++   TU_BO_ALLOC_ANON_PAGES = 1 << 8,
+ };
+ 
+ enum tu_mem_sync_op {
+@@ -60,6 +61,11 @@
+ 
+    /* Virtual BO the GPU accesses this BO through, or 0 if none. */
+    uint32_t alias_handle;
++
++   /* The process's own pages this BO is made of (bo_init_new_anon()), or NULL.
++    * Not a mapping for the CPU to use.
++    */
++   void *anon_map;
+ #endif
+ 
+    bool implicit_sync : 1;
+diff --git a/src/freedreno/vulkan/tu_knl_kgsl.cc b/src/freedreno/vulkan/tu_knl_kgsl.cc
+--- a/src/freedreno/vulkan/tu_knl_kgsl.cc
++++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
+@@ -16,6 +16,7 @@
+ #include "ion/ion_4.19.h"
+ #include "msm_kgsl.h"
+ 
++#include "util/cache_ops.h"
+ #include "util/libsync.h"
+ #include "util/os_file.h"
+ #include "util/timespec.h"
+@@ -458,7 +459,95 @@
+    safe_ioctl(fd, IOCTL_KGSL_GPUMEM_FREE_ID, &req);
+ }
+ 
++/* A BO made of the process's own anonymous pages instead of kgsl's. kgsl's are
++ * never movable, so the kernel cannot put them in ZONE_MOVABLE: 4 GB of the RAM
++ * on Qualcomm's phone kernels with 11 GB or more (the device tree's mem-offline
++ * node), which leaves 7 GB on a 12 GB device for all GPU memory and every file's
++ * pages. Anonymous pages go there first and stay there while the GPU uses them.
++ * The CPU never reads or writes them (TU_BO_ALLOC_ANON_PAGES). The mapping stays
++ * until the BO goes: reclaim gives pinned pages swap slots, and without it those
++ * and the freed pages were only given back by a later reclaim.
++ */
+ static VkResult
++bo_init_new_anon(struct tu_device *dev,
++                 struct vk_object_base *base,
++                 struct tu_bo **out_bo,
++                 uint64_t size,
++                 uint64_t align,
++                 const char *name)
++{
++   size = align64(size, 4096);
++
++   void *map = mmap(NULL, size, PROT_READ | PROT_WRITE,
++                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
++   if (map == MAP_FAILED)
++      return VK_ERROR_OUT_OF_DEVICE_MEMORY;
++   /* A child process must not hold these pages. */
++   madvise(map, size, MADV_DONTFORK);
++
++   struct kgsl_gpuobj_import_useraddr useraddr = {
++      .virtaddr = (uintptr_t) map,
++   };
++   struct kgsl_gpuobj_import req = {
++      .priv = (uintptr_t) &useraddr,
++      .priv_len = size,
++      .flags = ((uint64_t) KGSL_CACHEMODE_WRITECOMBINE << KGSL_CACHEMODE_SHIFT) |
++               kgsl_align_flag(align),
++      .type = KGSL_USER_MEM_TYPE_ADDR,
++   };
++
++   int ret = safe_ioctl(dev->physical_device->local_fd,
++                        IOCTL_KGSL_GPUOBJ_IMPORT, &req);
++
++   if (ret) {
++      munmap(map, size);
++      return VK_ERROR_OUT_OF_DEVICE_MEMORY;
++   }
++   /* The kernel zeroed the pages through the cache: those lines must not be
++    * written back over what the GPU writes later.
++    */
++   util_flush_inval_range(map, size);
++
++   struct kgsl_gpuobj_info info_req = {
++      .id = req.id,
++   };
++
++   ret = safe_ioctl(dev->physical_device->local_fd,
++                    IOCTL_KGSL_GPUOBJ_INFO, &info_req);
++   if (ret) {
++      struct kgsl_gpumem_free_id free_req = {
++         .id = req.id,
++      };
++      safe_ioctl(dev->physical_device->local_fd, IOCTL_KGSL_GPUMEM_FREE_ID,
++                 &free_req);
++      munmap(map, size);
++      return VK_ERROR_OUT_OF_DEVICE_MEMORY;
++   }
++
++   struct tu_bo *bo = tu_device_lookup_bo(dev, req.id);
++   assert(bo && bo->gem_handle == 0);
++
++   *bo = (struct tu_bo) {
++      .gem_handle = req.id,
++      .size = size,
++      .iova = info_req.gpuaddr,
++      .name = tu_debug_bos_add(dev, size, name),
++      .refcnt = 1,
++      .shared_fd = -1,
++      .anon_map = map,
++      .base = base,
++   };
++
++   tu_dump_bo_init(dev, bo);
++
++   *out_bo = bo;
++
++   TU_RMV(bo_allocate, dev, bo);
++
++   return VK_SUCCESS;
++}
++
++static VkResult
+ kgsl_bo_init(struct tu_device *dev,
+              struct vk_object_base *base,
+              struct tu_bo **out_bo,
+@@ -490,6 +579,11 @@
+       }
+    }
+ 
++   if ((flags & TU_BO_ALLOC_ANON_PAGES) && !client_iova && !lazy_vma &&
++       !(flags & TU_BO_ALLOC_REPLAYABLE) && util_has_cache_ops() &&
++       bo_init_new_anon(dev, base, out_bo, size, align, name) == VK_SUCCESS)
++      return VK_SUCCESS;
++
+    uint64_t kgsl_flags = 0;
+ 
+    if (mem_property & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) {
+@@ -732,6 +826,9 @@
+       munmap(bo->map, bo->size);
+    }
+ 
++   if (bo->anon_map)
++      munmap(bo->anon_map, bo->size);
++
+    if (bo->shared_fd != -1)
+       close(bo->shared_fd);
+ 

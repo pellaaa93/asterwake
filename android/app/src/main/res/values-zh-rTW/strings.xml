@@ -114,9 +114,8 @@
     <string name="home_keep_both">全部保留</string>
     <string name="home_added_to_name">已加入 %1$s</string>
     <string name="home_companion_added">%1$s 作為遊戲的更新與 DLC，以獨立檔案保留在遊戲旁。重新準備之前，遊戲執行已準備好的版本；重新準備會建置最新版本的程式碼，並重用已轉換的著色器。存檔會保留。</string>
-    <string name="thor_driver_stock">Turnip 944ddb8 · 原版 Mesa</string>
     <string name="thor_driver_oq">Turnip 944ddb8 · Asterwake，不等待查詢</string>
-    <string name="thor_driver_sparse">Turnip 944ddb8 · Asterwake，稀疏紋理（測試）</string>
+    <string name="thor_driver_default">Turnip c5ef4bd · Asterwake，Adreno 6xx–8xx，不等待查詢</string>
     <string name="home_lossless_dll_installed">已安裝 Lossless.dll</string>
     <string name="home_more">更多</string>
     <string name="home_needed_to_read_a_dump">用於在原位置讀取傾印資料夾。.nup 檔案無需此權限，也可以改為將傾印資料夾複製到應用程式中。</string>
@@ -203,6 +202,7 @@
     <string name="lower_screen_celsius">%1$d °C</string>
     <string name="lower_screen_cpu_cap">CPU 時脈上限 %1$s</string>
     <string name="lower_screen_driver">GPU 驅動：%1$s</string>
+    <string name="lower_screen_hold">長按即可開啟應用程式</string>
     <string name="lower_screen_unknown">—</string>
     <string name="settings_picture_from_the_release_notes">來自更新說明的圖片</string>
     <string name="settings_update_channel">更新頻道</string>
@@ -344,7 +344,7 @@
     <string name="settings_debug_logs">除錯日誌</string>
     <string name="settings_debug_logs_note">將所有日誌群組寫入遊戲日誌（DM_LOG=all），與測試執行相同。負擔較重：用於測試，不用於遊戲。下次啟動遊戲時生效。</string>
     <string name="settings_shader_workers">著色器工作執行緒</string>
-    <string name="settings_shader_workers_note">遊戲著色器準備同時使用的核心數(預設 7,最多 8)。越多越快,但佔用更多記憶體、發熱更多。從著色器步驟下次開始時生效(暫停後繼續)。</string>
+    <string name="settings_shader_workers_note">自動模式會依可用核心數、可用記憶體及溫度調整工作執行緒數。手動選擇的數值為上限。每次開始或繼續準備著色器時都會重新計算。</string>
     <string-array name="arr_layer_label">
         <item>關閉</item>
         <item>僅數字</item>
@@ -380,6 +380,10 @@
     <string name="game_position_this_screen">位置（此螢幕）</string>
     <string name="game_press_l_r">按 L + R</string>
     <string name="game_ram_saver">記憶體節省</string>
+    <string name="game_ram_saver_off">關</string>
+    <string name="game_ram_saver_on">開</string>
+    <string name="game_ram_saver_strong">強</string>
+    <string name="game_ram_saver_note">「開」讓遊戲佔用維持在手機記憶體的約 70 % 以下，代價是更頻繁地載入紋理。「強」適合 8 GB 手機：另外使用最柔和的紋理、部分遊戲中較短的視距，並減少預先準備的管線</string>
     <string name="game_recommended_for_this_phone">此手機推薦</string>
     <string name="game_remove_picked">移除所選…</string>
     <string name="game_remove_ticked">移除已勾選項</string>
@@ -418,7 +422,7 @@
     <string name="game_the_game_will_follow_global">遊戲將跟隨全局設定。額外環境變量行會保留。</string>
     <string name="game_the_settings_you_changed_for">你為此遊戲更改過且對此手機有推薦值的設定會重新採用推薦值。其他設定保持不變。</string>
     <string name="game_this_game_picks_its_own">此遊戲自行選擇影格率</string>
-    <string name="game_this_makes_the_whole_shader">這會用此版本重新生成整套著色器。需要一些時間：請保持手機充電。在完成之前，遊戲仍使用舊著色器執行。</string>
+    <string name="game_this_makes_the_whole_shader">只重新編譯缺少或無法驗證的著色器。更新期間可以繼續遊玩。</string>
     <string name="game_update_shaders">更新著色器</string>
     <string name="game_update_shaders_2">更新著色器？</string>
     <string name="game_use_recommended">使用推薦值</string>
@@ -603,7 +607,7 @@
     <string name="home_edition_choose_edition">Nintendo Switch 2 Edition</string>
     <string name="home_edition_choose_switch">Nintendo Switch</string>
     <string name="game_title_for">%1$s · %2$s</string>
-    <string name="game_older_shaders_update_text">遊戲目前使用舊著色器執行。此版本使用更新的轉換器生成著色器。“更新著色器”會立即生成整套著色器，需要一些時間：請保持手機充電。也可稍後：遊戲頁面 › 儲存 › 重新準備。</string>
+    <string name="game_older_shaders_update_text">現在就能玩。更新時會保留相符的著色器。也可以稍後在「儲存空間 › 重新準備」中更新。</string>
     <string name="game_show_n">顯示 %1$d</string>
     <plurals name="game_show_advanced_n_settings">
         <item quantity="other">顯示高級選項，%1$d 項設定</item>
@@ -1606,4 +1610,32 @@
     <string name="companion_trust">此套件包含原生程式碼，執行時具有與應用程式相同的檔案存取權限。請僅在信任其來源時安裝。</string>
     <string name="companion_newer">此輔助螢幕需要較新版本的應用程式。</string>
     <string name="companion_invalid">無法安裝輔助螢幕套件。請檢查套件與可用儲存空間。</string>
+    <string name="nx_playback">遊戲資料來源</string>
+    <string name="nx_using_archive">下次啟動時使用 NX。</string>
+    <string name="nx_using_original">下次啟動時使用原始格式。</string>
+    <string name="nx_original">原始格式</string>
+    <string name="nx_play_original">以原始格式遊玩</string>
+    <string name="nx_play_archive">以 NX 格式遊玩</string>
+    <string name="nx_stay">建議使用原始格式</string>
+    <string name="nx_try">值得試試 NX</string>
+    <string name="nx_uncertain">NX 沒有明顯優勢</string>
+    <string name="nx_raw">遊戲資料已是未壓縮狀態。NX 會增加解碼負擔。</string>
+    <string name="nx_big_file">有檔案解壓縮後為 %1$d MiB。使用 NX 載入其中的小片段可能更快。</string>
+    <string name="nx_small">只有小檔案經過壓縮，速度不太可能提升。</string>
+    <string name="nx_unavailable">無法檢查遊戲檔案。資料來源未變更。</string>
+    <string name="nx_manage">管理 NX 封存檔…</string>
+    <string name="nx_pick">選擇 NX 封存檔…</string>
+    <string name="nx_convert_action">在此裝置上轉換為 NX</string>
+    <string name="nx_convert_confirm">Asterwake 會建立 NX 副本，並在驗證通過後將遊戲切換至 NX。請保留原始 NUP，以便隨時切換回來。請保持應用程式開啟，並為暫存檔預留空間。</string>
+    <string name="nx_convert_running">正在轉換遊戲資料…請保持 Asterwake 開啟。</string>
+    <string name="nx_convert_space">請為轉換後的封存檔和暫存檔保留足夠空間。</string>
+    <string name="nx_convert_failed">NX 轉換未完成。</string>
+    <string name="nx_remove_action">移除選取的 NX</string>
+    <string name="nx_remove_confirm">使用原始遊戲檔案，並移除由 Asterwake 建立的 NX 副本。從檔案選擇器選取的封存檔會保留在原處。</string>
+    <string name="nx_checking">正在檢查 NX 封存檔…</string>
+    <string name="nx_pick_again">請在遊戲的儲存空間設定中重新選擇相符的 NX 封存檔。</string>
+    <string name="nx_single_program">NX 執行目前支援單程式套件。</string>
+    <string name="nx_build_ids">使用 NX 執行時，已準備的套件必須包含每個模組的組建 ID。如有需要，請重新準備此遊戲。</string>
+    <string name="nx_read_failed">無法使用此 NX 封存檔。%1$s</string>
+    <string name="nx_file_missing">無法開啟 NX 封存檔。</string>
 </resources>

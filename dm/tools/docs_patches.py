@@ -170,6 +170,8 @@ SWITCH_BINDING = [
      'why': "the total the game's SDK sizes its cache of freed pages from, measured on the game; the pool and the map limit stay the profile's"}),
     ('tex_soft', '', {'what': 'large block-compressed textures kept without their finest level', 'now': 'game', 'goal': 'game', 'purpose': 'memory',
      'why': 'a loss of detail chosen for a game: one that does not fit a device otherwise (Mario Kart World), or one whose image-making hitches it cuts (Ocarina of Time)'}),
+    ('ram_saver', '', {'what': 'RAM saver on by default on 12 GB devices (On) and 8 GB ones (Strong)', 'now': 'game', 'goal': 'game', 'purpose': 'memory',
+     'why': 'only a game that does not fit those devices otherwise turns it on (Ocarina of Time); every other game keeps it off unless the player picks it'}),
     ('fs_nan_zero', '', {'what': "named pixel shaders' NaN / infinite colour outputs written as 0", 'now': 'game', 'goal': 'game', 'purpose': 'rendering',
      'why': "the shader's own code divides by a sum that is 0 for some of the game's constants; which shaders do is a fact of the game's shaders, read from them one by one"}),
     ('occlusion_split_pass', 'on', {'what': 'split Qualcomm depth passes after counted occlusion queries', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',

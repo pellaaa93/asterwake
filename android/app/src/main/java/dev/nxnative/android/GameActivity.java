@@ -727,7 +727,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (Prefs.fp16(this, id)) { env.add("TU_DEBUG=fp16"); env.add("FD_MESA_DEBUG=fp16"); }   // Game settings › Fast FP16 shader math
         env.add("DM_VK_PSO_ASYNC=" + (Prefs.psoAsync(this, id) ? 2 : 0));   // Game settings › Background pipelines (an env.txt line of the player's comes later and wins)
         if (Prefs.predictPipelines(this, id)) env.add("DM_VK_PREDICT=1");   // Game settings › Predict unseen pipelines (an owned row: AdvancedSettings.active leaves it out)
-        if (Prefs.ramSaver(this, id)) env.add("DM_VK_RAM_SAVER=1");   // Game settings › RAM saver: 70% of MemTotal for the process, one background compile in play (env.txt lines win)
+        if (Prefs.ramSaver(this, id)) env.add("DM_VK_RAM_SAVER=" + Prefs.ramSaverLevel(this, id));   // Game settings › RAM saver: 1 On (70% of MemTotal for the process, one background compile in play), 2 Strong (also softest textures, shorter view distances, fewer pipelines made ahead); env.txt lines win
         // (Game settings › Texture detail is the Advanced rows DM_VK_TEX_SOFT and DM_VK_TEX_SOFT_LEVELS: they come with the Advanced lines; unset, the profile's tex_soft)
         String padMap = Prefs.padMap(this, id);   // Button mapping (Game settings, Settings): wins over the label swap's A/B for the buttons it names
         if (!padMap.isEmpty()) env.add("DM_PAD_MAP=" + padMap);
@@ -972,12 +972,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
     }
 
+    private static NxPlayback.Selection runNx;  // the descriptor stays open for the host process
+
     private void start() {
         String id = getIntent().getStringExtra("title_id"), name = getIntent().getStringExtra("name");
         bootName = name != null && !name.isEmpty() ? name : String.valueOf(id);
         File game = new File(getIntent().getStringExtra("game")), packDir = new File(getIntent().getStringExtra("pack"));
         OrigFill.startIfNeeded(this, id, game, packDir);   // a companion needs main's original code at the rewriter's runs: older packs lack the file
         File files = getExternalFilesDir(null);
+        NxPlayback.Selection nx = null;
         try {
             Pack pack = Pack.read(packDir);
             runProfileKey = Native.configure(pack);
@@ -991,6 +994,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // it stays open for this process's life, and the host duplicates it for each image it opens (nup_image.h)
             int nupFd = PickedNup.is(this, game.getPath()) ? PickedNup.detachedFd(this, game) : -1;
             if (nupFd >= 0) romfs = PickedPath.forHost(romfs, game, nupFd);
+            nx = NxPlayback.selection(this, id, game, pack);
+            if (nx != null) romfs = nx.spec();
             // The user's lines, read first: the paths the launcher sets cannot be changed by them (guard), but the test app's env-<id>.txt may name a test save folder (one game's file only: a global DM_SAVE would point every game at one save)
             List<String> user = new ArrayList<>(guard(AdvancedSettings.lines(this, id, PROTECTED), "Advanced", false));   // Settings > Advanced and the game's Advanced switches: before env.txt, so its lines and the game's own win
             List<String> envTxt = guard(userEnv(new File(files, "env.txt")), "env.txt", false);
@@ -1115,8 +1120,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // Whether this game picks its own frame rate (the host's cap status: no rate it can hold), remembered for its Game settings, which then offer no cap.
             // Read once the game has run a while (the host finds the game's limiter after it starts); the in-game panel updates it too
             ui.postDelayed(this::noteOwnRate, 30000);
+            runNx = nx;
+            nx = null;
             hostRunning = true;
             Companion.start(this, id, pack, game);
+            HomeKeeper.start(this);
             runIntent = new Intent(getIntent());
             if ("java".equals(testCrash)) { Native.note("[RED] DM_TEST_CRASH=java: an exception on the main thread in 10 s"); ExitWatch.testCrash(ui); }   // =native: nxlaunch.c
             if (readinessLine != null) Native.note(readinessLine + (triedAnyway ? "; the player chose Try anyway" : ""));   // the readiness check (readinessHold)
@@ -1141,7 +1149,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             }
             if (testSave != null) Native.note("[nxlaunch] test app: DM_SAVE from env-" + id + ".txt: " + testSave);
             Native.note("frame generation: " + (Lsfg.on(this) ? "on" : "off") + "; " + Lsfg.note);
-            Native.note("texture detail " + Prefs.texDetailNames()[Prefs.texDetail(this, id)] + (Prefs.ramSaver(this, id) ? ", RAM saver on (DM_VK_RAM_SAVER=1)" : ""));
+            Native.note("texture detail " + Prefs.texDetailNames()[Prefs.texDetail(this, id)] + (Prefs.ramSaver(this, id) ? ", RAM saver " + (Prefs.ramSaverLevel(this, id) > 1 ? "strong" : "on") + " (DM_VK_RAM_SAVER=" + Prefs.ramSaverLevel(this, id) + ")" : ""));
             Native.note(gpuNote + " (picked in the launcher; a DM_VK_DRIVER line in env.txt wins, the host's [vk] driver line says which ran)");
             Native.note(Recommend.logLine(Prefs.recStates(this, id)));   // each recommended setting with its value and source (yours / recommended / default); env.txt lines come later and win
             if (resNote != null) Native.note(resNote);
@@ -1157,6 +1165,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             ui.postDelayed(this::fpsTick, 500);
         } catch (IOException | RuntimeException e) {
             fail(String.valueOf(e.getMessage()));
+        } finally {
+            if (nx != null) try { nx.close(); } catch (IOException ignored) {}
         }
     }
 
@@ -1600,6 +1610,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (requestFocus()) Native.audioInterrupt(false);
             else Native.note("audio focus not granted at start");
         }
+        if (resumedNow) lowerScreen();   // started after the first onStart (the usual order); an earlier start leaves it to onStart
         // The callback first reports the devices already there: only later changes reopen the streams
         route = new AudioDeviceCallback() {
             @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d) { if (routeReady) Native.audioRouteChanged(); }
@@ -1719,6 +1730,18 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         c.hide(android.view.WindowInsets.Type.systemBars());
     }
 
+    // Keys (Back, a keyboard's; the Thor's pad goes to the top screen either way) go to the screen in front. Touching a window over the lower one that is no activity, as
+    // AYN's assistant is, puts that screen in front; when it closes only ThorLowerScreen is left there, whose window takes no key: the game runs on, and the first key ends
+    // in "isn't responding" (issue 19). Android says so at the touch, by the cover becoming the top resumed activity: the game's screen comes to the front again
+    private static final int KEYS_BACK_MS = 500;   // well under the 5 s a key waits before Android says the app is not responding
+    private final Runnable keysBack = () -> { if (this.resumedNow) ThorLowerScreen.returnKeys(this); };
+
+    @Override public void onTopResumedActivityChanged(boolean isTop) {
+        super.onTopResumedActivityChanged(isTop);
+        ui.removeCallbacks(keysBack);
+        if (!isTop) ui.postDelayed(keysBack, KEYS_BACK_MS);
+    }
+
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) updatePlayTime(); else trackPlayTime(false);
@@ -1734,12 +1757,21 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (hasFocus) getWindow().getDecorView().requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK);
     }
 
-    @Override protected void onStart() {
-        super.onStart();
+    /**
+     * The Thor's lower-screen cover, shown only once the game has asked for the audio focus: the Thor gives a game's sound the volume of the screen whose activity of this
+     * app was in front at the request (MediaFocusControl, its own addition), and follows that activity from then on. Asked for with the cover up, the sound had the lower
+     * screen's volume and the top screen's did nothing (issue 25)
+     */
+    private void lowerScreen() {
         if (ThorLowerScreen.supported()
                 && (Prefs.of(this).getBoolean(Prefs.gameKey("quiet_lower_screen", titleId()), true) || Companion.wanted(this, titleId()))) {   // (the companion's page is in the cover)
             ThorLowerScreen.showFor(this);
         }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (audio != null) lowerScreen();   // (before the start: hostSetup shows it)
         if (!started) return;
         Native.audioVolume(AppVolume.gain(Prefs.volume(this, titleId())));   // a volume changed in the launcher meanwhile (the game's own, or the default)
         // back from the background: stays suspended (4 before 2, so the host never lets it run in between) until the tap

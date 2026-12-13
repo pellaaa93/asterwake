@@ -20,10 +20,12 @@ import android.system.Os;
 import android.text.TextUtils;
 import android.view.Display;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
@@ -50,6 +52,7 @@ public final class ThorLowerScreen extends Activity {
     private boolean devicePending, coverReady;
     private ImageView art;
     private CompanionPage companion;
+    private LowerApps apps;   // open over the page
     private float[] rate;
     private long nextText;
     private boolean hadFrames;
@@ -169,16 +172,31 @@ public final class ThorLowerScreen extends Activity {
     }
 
     private void showMode(int mode) {
-        if (mode != Prefs.LOWER_OFF) {
+        if (mode == Prefs.LOWER_OFF) {
+            View black = new View(this);
+            black.setBackgroundColor(android.graphics.Color.BLACK);
+            setContentView(black);
+        } else {
             owner = game;
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
             if (mode == Prefs.LOWER_COVER) showCover();
             else showStats(owner.getIntent());
-            return;
         }
-        View black = new View(this);
-        black.setBackgroundColor(android.graphics.Color.BLACK);
-        setContentView(black);
+        // Held: the player's apps. Touching this window, which takes no focus, leaves the keys with the game
+        View page = findViewById(android.R.id.content);
+        page.setOnClickListener(v -> Toast.makeText(this, R.string.lower_screen_hold, Toast.LENGTH_SHORT).show());
+        page.setOnLongClickListener(v -> { showApps(); return true; });
+    }
+
+    private void showApps() {
+        if (apps != null) return;
+        apps = new LowerApps(this, this::hideApps);
+        addContentView(apps, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void hideApps() {
+        if (apps == null) return;
+        ((ViewGroup) apps.getParent()).removeView(apps);
+        apps = null;
     }
 
     private void showCover() {
@@ -275,6 +293,7 @@ public final class ThorLowerScreen extends Activity {
 
     @Override protected void onPause() {
         stopWorker();
+        hideApps();   // one was opened
         super.onPause();
     }
 
@@ -456,13 +475,22 @@ public final class ThorLowerScreen extends Activity {
 
     @Override protected void onPostResume() {
         super.onPostResume();
-        if (game == null) return;
-        for (ActivityManager.AppTask task : getSystemService(ActivityManager.class).getAppTasks()) {
-            if (task.getTaskInfo().taskId == game.getTaskId()) {
+        if (game != null) toFront(game);
+    }
+
+    /** The game's task to the front, and its screen with it: keys go to the screen in front */
+    private static void toFront(GameActivity owner) {
+        for (ActivityManager.AppTask task : owner.getSystemService(ActivityManager.class).getAppTasks()) {
+            if (task.getTaskInfo().taskId == owner.getTaskId()) {
                 task.moveToFront();
                 break;
             }
         }
+    }
+
+    /** The lower screen is in front (GameActivity.keysBack): with this cover on it, which takes no key, they go back to the game. An app open over it keeps them */
+    static void returnKeys(GameActivity owner) {
+        if (game == owner && lower != null && lower.resumed) toFront(owner);
     }
 
     @Override protected void onDestroy() {

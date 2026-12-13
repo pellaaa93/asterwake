@@ -7,6 +7,7 @@ DMSH_VK_KEEP	developer	Packing			text			both
 DMSH_VK_LIVE	developer	Packing			text			both							
 DMSH_VK_LIVE_GROUP	developer	Packing			text			both							
 DMSH_VK_LOOSE	developer	Diagnostics			text			both							
+DMSH_VK_PREPARE_INDEX	internal	Packing			text			both						set by the packer	
 DMSH_VK_PROCS	developer	Packing			text			both							
 DMSH_VK_PROGRESS	developer	Diagnostics			text			both							
 DMSH_VK_RAW	developer	Diagnostics			text			both							
@@ -169,8 +170,9 @@ DM_MEM_CAP_GB	internal	Memory			text			both						Mac or iOS only
 DM_MEM_COOL_BELOW_MB	developer	Memory			text			both							
 DM_MEM_COOL_MB	developer	Memory			text			both							
 DM_MEM_FILEBACK	advanced	Memory	RAM saver		toggle			game		Game settings > RAM saver					
+DM_MEM_FILEBACK_FRESH	developer	Memory			text			both							
 DM_MEM_FILEBACK_KEEP_MB	developer	Memory			text			both							
-DM_MEM_FILEBACK_KINDS	advanced	Memory	Textures in storage	Storage is nearly full, or you want fewer writes to it (Off keeps texture pools in RAM)	choice	Off=shader;On=shader,texture	On: shader code and large texture pools in a file, every game (since 2026-12-08)	both	Each area load writes the textures it streams to storage.						
+DM_MEM_FILEBACK_KINDS	advanced	Memory	Textures in storage	Storage is nearly full, or you want fewer writes to it (Off keeps texture pools in RAM)	choice	Off=shader;On=shader,texture	On with RAM saver or 12 GB or less: shader code and large texture pools in a file; Off on 16 GB without RAM saver (since 2026-12-11)	both	Each area load writes the textures it streams to storage.						
 DM_MEM_FILEBACK_MB	developer	Memory			text			both							
 DM_MEM_KEEP	developer	Memory			text			both							
 DM_MEM_KEEP_FLOOR_MB	developer	Memory			text			both							
@@ -331,11 +333,6 @@ DM_OODLE_MODULES	internal	Diagnostics			text			both						Mac or iOS only
 DM_OODLE_OOZ_LIB	developer	Packing			text			both							
 DM_OODLE_SERVE	developer	Game			text			both							
 DM_OODLE_SOCKET	internal	Packing			text			both						set by the launcher during Prepare	
-DM_OOT_DRAW_DISTANCE	friendly	Graphics	Draw distance	the game is slow in a field or town (a shorter distance draws less)	choice	Long (300)=300;Medium (150)=150;Short (80)=80;Very short (40)=40	Full (the game's own)	game	Far scenery is cut off and appears as you walk; fields show a plain horizon.			0400486024DEC000	slow;fps;lag		live
-DM_OOT_FOG_ATTEN	developer	Game			text			both							
-DM_OOT_FOG_AT_CUT	friendly	Graphics	Fog at the cut	a short Draw distance leaves a hard horizon where scenery is cut off (haze hides it)	choice	Light=1;Medium=2;Strong=3	Off (the game's own fog)	game	Works only with a Draw distance set. Far scenery fades into haze; Medium and Strong make distant hills bluish and also fog reflections.			0400486024DEC000	horizon;fog;pop-in		live
-DM_OOT_FOG_DENSITY	developer	Game			text			both							
-DM_OOT_FOG_START_PCT	developer	Game			text			both							
 DM_OOT_FOLIAGE_DISTANCE	friendly	Graphics	Foliage distance	the game is slow where there is grass, bushes or trees (a shorter distance draws less of them)	choice	Long (75%)=75;Medium (50%)=50;Short (35%)=35	Full (the game's own)	game	Grass, bushes and small trees end nearer and appear as you walk.			0400486024DEC000	slow;fps;lag		live
 DM_OOT_FPS_UNLOCK	developer	Performance			text			both							
 DM_OOT_LOD_SCALE	friendly	Graphics	Model detail distance	the game is slow in a town or field (models switch to simpler versions nearer)	choice	A little nearer (0.75)=0.75;Nearer (0.5)=0.5;Much nearer (0.3)=0.3	Full (the game's own)	game	Distant people, buildings and props look simpler and may change as you walk closer.			0400486024DEC000	slow;fps;lag		live
@@ -519,6 +516,8 @@ DM_VK_ADPF_SPAN	developer	Diagnostics			text			both
 DM_VK_ADPF_SPAN_ANY	advanced	Performance	Keep GPU clock up		toggle			game		Game settings > Keep GPU clock up					
 DM_VK_AFF_ALL	developer	Diagnostics			text			both							
 DM_VK_AFF_REPLAY	developer	Diagnostics			text			both							
+DM_VK_AHEAD_GROUP	developer	Graphics			text			both							
+DM_VK_ATLAS_OBSERVE	developer	Diagnostics			text			both							
 DM_VK_BANDS	developer	Graphics			text			both							
 DM_VK_BAR_KEEP	developer	Diagnostics			text			both							
 DM_VK_BAR_NARROW	developer	Graphics			text			both							
@@ -539,6 +538,7 @@ DM_VK_CRUMBS	developer	Diagnostics			text			both
 DM_VK_CS_ASYNC	developer	Graphics			text			both							
 DM_VK_CS_SHARED_OVER	developer	Diagnostics			text			both							
 DM_VK_CS_WAIT_MS	developer	Graphics			text			both							
+DM_VK_DEAD_DRAWS	developer	Graphics			text			both							
 DM_VK_DEPTH_BOUNDS	developer	Graphics			text			both							
 DM_VK_DEVICE_FAULT	developer	Graphics			text			both							
 DM_VK_DIRECT_POOLS	advanced	Graphics	Direct descriptor pools	Text flashes between glyphs and rectangles when the game switches descriptor pools.	choice	Off=0;On=1	On	both							live
@@ -562,6 +562,7 @@ DM_VK_DRV_STAMP	developer	Graphics			text			both
 DM_VK_DS_FIRST_HERE	developer	Graphics			text			both							
 DM_VK_DYN_FILTER	developer	Diagnostics			text			both							
 DM_VK_EAGER_TEX	developer	Diagnostics			text			both							
+DM_VK_EDGE_LATE_SKIP	developer	Graphics			text			both							
 DM_VK_ENC	developer	Graphics			text			both							
 DM_VK_ENC_BATCH	developer	Graphics			text			both							
 DM_VK_ENC_SPIN	developer	Performance			text			both							
@@ -637,6 +638,7 @@ DM_VK_GW_SORT_KEEP	developer	Graphics			text			both
 DM_VK_HALF_BCAST	developer	Graphics			text		1 (task and mesh shaders) with Turnip, 0 with other drivers	both							
 DM_VK_HANG_EXIT	developer	Graphics			text			both							
 DM_VK_HANG_S	developer	Graphics			text			both							
+DM_VK_HOLD_COMPUTE_DEVICE	developer	Memory			text		1	both							
 DM_VK_HOOKDIR	developer	Diagnostics			text			both							
 DM_VK_HOSTMEM	developer	Diagnostics			text			both							
 DM_VK_I64_PTR	developer	Graphics			text		1 where the device reports no shaderInt64, 0 elsewhere	both							
@@ -645,7 +647,9 @@ DM_VK_ID_LOG_N	developer	Diagnostics			text			both
 DM_VK_IMGMEM	developer	Memory			text			both							
 DM_VK_IMGMEM_BLOCK_MB	developer	Memory			text			both							
 DM_VK_IMGMEM_FIT	developer	Memory			text			both							
+DM_VK_IMGMEM_SPLIT	developer	Memory			text			both							
 DM_VK_IMG_AGE	developer	Memory			text			both							
+DM_VK_IMG_ANON	developer	Memory			text			both							
 DM_VK_IMG_DEFICIT	developer	Memory			text			both							
 DM_VK_IMG_DIAG	developer	Diagnostics			text			both							
 DM_VK_IMG_DRAIN_MB	developer	Memory			text			both							
@@ -655,6 +659,9 @@ DM_VK_IMG_GPU_REDRAWN	developer	Memory			text			both
 DM_VK_IMG_HOLD	developer	Memory			text			both							
 DM_VK_IMG_KEEP_FRAMES	developer	Memory			text			both							
 DM_VK_IMG_LIMIT_MB	advanced	Memory	Texture cache limit	the game is killed for memory (lower it) or textures keep reloading (raise it)	number	512..8192 MiB|1024,2048,3072,4096	Measured from free memory	both	Too high a limit lets Android kill the game.						
+DM_VK_IMG_LOAD_DRAIN	developer	Memory			text			both							
+DM_VK_IMG_LOAD_DROP	developer	Memory			text			both							
+DM_VK_IMG_LOAD_GPU	developer	Memory			text			both							
 DM_VK_IMG_MOVE_MB	developer	Memory			text			both							
 DM_VK_IMG_PARK	advanced	Performance	Reuse freed textures	the game stutters as it streams new areas (textures are made again instead of reused)	toggle	Off=0;On=30	Off; Ocarina of Time's profile recommends it on the Adreno 740 (Game settings)	both	Measured on Ocarina of Time only.				stutter;slow;fps		
 DM_VK_IMG_PARK_DRAWN_ONCE	developer	Memory			text			both							
@@ -665,6 +672,10 @@ DM_VK_IMG_PSI_SHRINK	developer	Diagnostics			text			both
 DM_VK_IMG_RESERVE_MB	developer	Memory			text			both							
 DM_VK_IMG_RETYPE	developer	Memory			text			both							
 DM_VK_IMG_SAMP_MEMO	developer	Graphics			text			both							
+DM_VK_IMG_SPARE_MB	developer	Memory			text			both							
+DM_VK_IMG_SPARE_S	developer	Memory			text			both							
+DM_VK_IMG_SPARE_SMALL_MB	developer	Memory			text			both							
+DM_VK_IMG_SPARE_SMALL_S	developer	Memory			text			both							
 DM_VK_IMG_SPV	internal	Diagnostics			text			both						test harness	
 DM_VK_IMG_SUPERSEDE	developer	Memory			text			both							
 DM_VK_IMG_UPDATE_MS	developer	Memory			text			both							
@@ -693,10 +704,12 @@ DM_VK_MAPS_CACHE	developer	Diagnostics			text			both
 DM_VK_MAPS_COMPACT	developer	Graphics			text			both							
 DM_VK_MAPS_COMPACT_N	developer	Graphics			text			both							
 DM_VK_MAPS_HIST	developer	Diagnostics			text			both							
+DM_VK_MAPS_KNOWN	developer	Memory			text			both							
 DM_VK_MAPS_PERIOD_S	developer	Diagnostics			text			both							
 DM_VK_MAPS_SUBBLOCK	developer	Diagnostics			text		1 for Ocarina of Time on Turnip, 0 elsewhere	both							
 DM_VK_MDI_GPU	developer	Graphics			text			both							
 DM_VK_MEMLOG	developer	Diagnostics			text			both							
+DM_VK_MEMU_ARG_ALIGN	developer	Performance			text			both							
 DM_VK_MEMU_BENCH	developer	Diagnostics			text			both							
 DM_VK_MEMU_LIB	internal	Diagnostics			text			both						test harness	
 DM_VK_MEMU_MODS	internal	Diagnostics			text			both						test harness	
@@ -829,6 +842,7 @@ DM_VK_PUSH_DELTA	developer	Diagnostics			text			both
 DM_VK_QS_TRACE	developer	Diagnostics			text			both							
 DM_VK_QUAD_IND	developer	Graphics			text			both							
 DM_VK_RAM_BUDGET_MB	developer	Memory			text			both							
+DM_VK_RAM_BUDGET_PLACED	developer	Memory			text			both							
 DM_VK_RAM_SAVER	developer	Memory			text			both							
 DM_VK_RAM_SAVER_KEEP_FRAMES	developer	Memory			text			both							
 DM_VK_RAM_SAVER_PREWARM_MS	developer	Memory			text			both							
@@ -846,6 +860,7 @@ DM_VK_RC_QUERY_MEM	developer	Diagnostics			text			both
 DM_VK_RD_SPLIT	developer	Graphics			text			both							
 DM_VK_RD_TOUCH	developer	Graphics			text			both							
 DM_VK_READTEXELS	developer	Graphics			text			both							
+DM_VK_RECREATE_DIAG	developer	Diagnostics			text			both							
 DM_VK_REMAP_SPV	internal	Diagnostics			text			both						test harness	
 DM_VK_REPLAY_HOT	developer	Performance			text			both							
 DM_VK_REPLAY_NICE	developer	Graphics			text			both							
@@ -863,6 +878,7 @@ DM_VK_SB_PEEK_AT	developer	Diagnostics			text			both
 DM_VK_SB_PEEK_FROM	developer	Diagnostics			text			both							
 DM_VK_SB_PEEK_LINES	developer	Diagnostics			text			both							
 DM_VK_SB_WATCH	developer	Diagnostics			text			both							
+DM_VK_SCRATCH_IDLE_MB	developer	Graphics			text			both							
 DM_VK_SCRATCH_KEEP_MS	developer	Graphics			text			both							
 DM_VK_SCRATCH_READY	developer	Graphics			text			both							
 DM_VK_SET_NULLS	developer	Diagnostics			text			both							
@@ -889,6 +905,7 @@ DM_VK_STORAGE_FIRST_USE	developer	Graphics			text			both
 DM_VK_STRETCH	developer	Graphics			text			both							
 DM_VK_SUBGROUP_GS	developer	Graphics			text		0 (one-lane geometry subgroups) with Turnip, 1 with other drivers	both							
 DM_VK_SUBGROUP_PIN	developer	Performance			text			both							
+DM_VK_SUP_DIAG	developer	Diagnostics			text			both							
 DM_VK_SWAP_RB	developer	Diagnostics			text			both							
 DM_VK_SYNCLOG	developer	Diagnostics			text			both							
 DM_VK_TAKEOVER_LOG	developer	Diagnostics			text			both							

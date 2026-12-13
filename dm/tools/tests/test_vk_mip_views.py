@@ -68,6 +68,8 @@ static uint64_t recording_fence = 20;
 #define VKA_ENV(k, d) (d)
 static int vka_tex_id_is_buffer(int id) { return id == buffer_id; }
 static uint64_t vka_frame(void) { return 12; }
+static int reads;
+static void gpu_read(vka_img *im, uint64_t frame, uint64_t fence) { assert(im && frame == 12 && !fence); reads++; }
 static uint64_t vka_rp_fence(void) { ++fence_calls; return recording_fence; }
 static VkSampler vka_samp_id_rec(int id) { ++sampler_calls; return sampler_missing ? VK_NULL_HANDLE : (VkSampler)(uintptr_t)2; }
 static VkSampler vka_samp_view_rec(int id, const VkFormat *fmt, int count) {
@@ -147,7 +149,7 @@ int main(void) {
     c.last_fence = 21;
     assert(vka_img_samp_rec(3, 1, 1, 1, &frame, &fence, &view, &sampler));
     assert(sampler == (VkSampler)(uintptr_t)3 && view == slot->v && fence_calls == 1);
-    assert(c.last_frame == 12 && c.last_fence == 21);
+    assert(c.last_frame == 12 && c.last_fence == 21 && reads == 1);
     slot->id = 0;
     assert(vka_img_samp_rec(3, 1, 1, 1, &frame, &fence, &view, &sampler));
     assert(sampler_calls == 1 && fence_calls == 1);

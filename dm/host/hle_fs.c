@@ -15,6 +15,7 @@
 #include <stdatomic.h>
 #include "romfs_image.h"
 #include "nup_image.h"
+#include "nx_image.h"
 #include "save_sync.h"
 
 // Every take-over in this file runs on the big host stack (hle_bigstack.c): path buffers are sized by PATH_MAX and one file open takes 6-7 KB of stack, while a game's save thread can have as little as 8 KB (Super Mario 3D World + Bowser's Fury)
@@ -52,6 +53,8 @@ typedef struct {
     char name[32]; char dir[1024]; char overlay[4096]; char commit[1024];
     romfs_img *img;                  // non-NULL: dir is a RomFS image file
     int ro;
+    dev_t archive_dev;
+    ino_t archive_ino;               // the launcher's file behind an fd: archive, for other names of the same RomFS
     int aoc;                         // add-on content: Unmount releases the name (mount_aoc)
     int released;                    // an add-on content entry after its Unmount: kept for open handles and a later mount of its image, matched by no name (mnt_is)
     int txn_root;                    // canonical mount entry for this backing transaction, or -1
@@ -127,7 +130,12 @@ static const char *fslog_img_path(uint64_t h) {   // under g_fslog_lock
     int mi = IMG_M(h); uint64_t k = IMG_K(h);
     return mi < MAX_MOUNT && g_imgpath[mi] && g_mnt[mi].img && k < g_mnt[mi].img->n && g_imgpath[mi][k] ? g_imgpath[mi][k] : "?";
 }
-static void fslog_init(void) { static int done; if (done) return; done = 1; const char *e = getenv("DM_FSLOG"); if (e && !(g_fslog = fopen(e, "w"))) die("cannot open DM_FSLOG %s", e); if (g_fslog) setvbuf(g_fslog, NULL, _IOLBF, 0); }   // line-buffered: runs end at the time-limit alarm or a crash, which never flush stdio
+static pthread_once_t g_fslog_once = PTHREAD_ONCE_INIT;
+static void fslog_init(void) {
+    const char *e = getenv("DM_FSLOG");
+    if (e && !(g_fslog = fopen(e, "w"))) die("cannot open DM_FSLOG %s", e);
+    if (g_fslog) setvbuf(g_fslog, NULL, _IOLBF, 0);   // a time limit or crash can end a run without flushing stdio
+}
 
 static const char *envdir(const char *var, const char *rel, char *buf, size_t n) {
     const char *v = getenv(var);
@@ -193,6 +201,15 @@ static int swap_journal_left(const char *b) {
 // Reads and checks a RomFS image's header and index; NULL (and a red line) when it is not a complete image. A NUP container package
 // ("<file>.nup[:<selector>]", nup_image.h, android/NUP.md) opens as an image too
 static romfs_img *img_open(const char *path) {
+#ifdef DM_NXFORMAT
+    if (nx_image_is_spec(path)) {
+        char why[256] = "";
+        romfs_img *m = nx_image_open(path, why, sizeof why);
+        if (m) LOGQ(fs, "fs NX %s: %llu entries, 16 MiB block cache", path, (unsigned long long)m->n);
+        else LOG("[RED] fs NX %s: %s", path, why);
+        return m;
+    }
+#endif
     if (nup_is_spec(path)) {
         char why[256] = ""; romfs_img *m = nup_image_open(path, why, sizeof why);
         if (m) LOGQ(fs, "fs NUP %s: %llu entries, %llu compressed files (decompressed when opened, cache %llu MiB)", path, (unsigned long long)m->n,
@@ -253,6 +270,23 @@ static int img_path(const char *p, int *mi, int64_t *k) {
         *k = img_find(g_mnt[i].img, rest); return 1;
     }
     return 0;
+}
+// A game's read-only RomFS can have several names. For the launcher's process-lifetime descriptor, share the index and
+// decoder cache across identical selectors. The separate mount slots keep their own handles, overlays and trace paths.
+// Called under the mount locks. Only permanent mounts share images, never the temporary opens used to inspect DLC.
+static romfs_img *mount_archive(mount_t *slot, const char *spec) {
+    int fd;
+    struct stat st;
+    if (!strcmp(slot->dir, spec) && nup_fd_spec(spec, &fd) == 1 && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_ino) {
+        slot->archive_dev = st.st_dev;
+        slot->archive_ino = st.st_ino;
+        for (int i = 0; i < g_nmnt; i++) {
+            const mount_t *other = &g_mnt[i];
+            if (other->img && !other->aoc && other->archive_dev == st.st_dev && other->archive_ino == st.st_ino &&
+                !strcmp(other->dir, spec)) return other->img;
+        }
+    }
+    return img_open(spec);
 }
 // soft: game files that cannot be opened answer "target not found" with a [RED] line instead of stopping the host (add-on content: the game runs without that DLC)
 static Result mount_ex(const char *name, const char *dir, int ro, int txn, int soft) {
@@ -315,8 +349,10 @@ static Result mount_ex(const char *name, const char *dir, int ro, int txn, int s
         // A path that is neither is a stale or mistyped one (an old run command still naming the RomFS folder a rebuild replaced with RomFS.img): stop here, not at the game's
         // first failed read (Echoes of Wisdom crashed 0.3 s after nnMain, GitHub issue #615). Add-on content and system data check their own paths before they mount
         const char *bad = NULL;
-        if (nup_is_spec(dir)) { if (!(g_mnt[s].img = img_open(dir))) bad = "cannot be used as a NUP package (the log line above says why)"; }
-        else if (stat(dir, &ist) || !(S_ISDIR(ist.st_mode) || S_ISREG(ist.st_mode))) bad = "are missing: neither a folder nor a RomFS image";
+        if (nup_is_spec(dir) || nx_image_is_spec(dir)) {
+            g_mnt[s].img = soft ? img_open(dir) : mount_archive(&g_mnt[s], dir);
+            if (!g_mnt[s].img) bad = "cannot be opened as a game archive (the log line above says why)";
+        } else if (stat(dir, &ist) || !(S_ISDIR(ist.st_mode) || S_ISREG(ist.st_mode))) bad = "are missing: neither a folder nor a RomFS image";
         else if (S_ISREG(ist.st_mode) && !(g_mnt[s].img = img_open(dir))) bad = "are not a complete RomFS image";
         if (bad && soft) {
             pthread_mutex_unlock(&g_lock);
@@ -620,7 +656,7 @@ static void romfs_tables(const char *dir, size_t *ndir, size_t *dbytes, size_t *
 static size_t romfs_work_size(const char *dir) {
     size_t ndir = 1, dbytes = 0x18, nfile = 0, fbytes = 0;   // the root directory has an entry with an empty name
     struct stat st;
-    if (nup_is_spec(dir) || (!stat(dir, &st) && S_ISREG(st.st_mode))) {
+    if (nup_is_spec(dir) || nx_image_is_spec(dir) || (!stat(dir, &st) && S_ISREG(st.st_mode))) {
         romfs_img *m = img_open(dir);
         if (!m) return 0x1000;
         for (uint64_t k = 1; k < m->n; k++) {
@@ -1003,7 +1039,7 @@ HLE_FORCE("_ZN2nn2fs7UnmountEPKc", "fsp-srv; host mounts: an add-on content moun
 }
 
 // ---------- Files ----------
-// With DM_FS: the host's time in open(2) and pread(2) for the game, one line every 2 s while it reads (how much of a load the files take; on Android's shared storage each
+// With DM_FS: the host's time opening and reading files for the game, one line every 2 s while it reads (how much of a load the files take; on Android's shared storage each
 // open goes through FUSE)
 static _Atomic uint64_t g_fst_open_n, g_fst_open_ns, g_fst_read_n, g_fst_read_ns, g_fst_read_b, g_fst_last;
 static void fs_stat_note(int read, uint64_t t0, uint64_t bytes) {
@@ -1012,11 +1048,11 @@ static void fs_stat_note(int read, uint64_t t0, uint64_t bytes) {
     else { atomic_fetch_add(&g_fst_open_n, 1); atomic_fetch_add(&g_fst_open_ns, dt); }
     uint64_t last = atomic_load(&g_fst_last);
     if (g_flag.fs && t - last > 2000000000ull && atomic_compare_exchange_strong(&g_fst_last, &last, t))
-        LOG("[fs] up to %.1f s: %llu opens %.0f ms, %llu reads %.1f MB %.0f ms (host time in open / pread, all threads)", (t - g_t0_ns) / 1e9,
+        LOG("[fs] up to %.1f s: %llu opens %.0f ms, %llu reads %.1f MB %.0f ms (host time opening / reading, all threads)", (t - g_t0_ns) / 1e9,
             (unsigned long long)atomic_load(&g_fst_open_n), atomic_load(&g_fst_open_ns) / 1e6, (unsigned long long)atomic_load(&g_fst_read_n),
             atomic_load(&g_fst_read_b) / 1048576.0, atomic_load(&g_fst_read_ns) / 1e6);
 }
-// Cumulative, for the [longframe] line's attribution (hle_nvn.c): the host's time in open(2) and pread(2) for the game, all threads
+// Cumulative, for the [longframe] line's attribution (hle_nvn.c): the host's time opening and reading files for the game, all threads
 void dm_fs_time(uint64_t *open_ns, uint64_t *read_ns, uint64_t *read_bytes) {
     if (open_ns) *open_ns = atomic_load(&g_fst_open_ns); if (read_ns) *read_ns = atomic_load(&g_fst_read_ns); if (read_bytes) *read_bytes = atomic_load(&g_fst_read_b);
 }
@@ -1086,6 +1122,8 @@ static int folder_zcheck(int fd, const struct stat *st, const char *path) {
     }
     return sfd;
 }
+// The immutable bits share a byte with the diagnostic flags set atomically when another handle opens the same entry.
+static uint8_t img_flags(const img_ent *ent) { return __atomic_load_n(&ent->flags, __ATOMIC_RELAXED); }
 // The entry to serve for entry k: k itself, a damaged file's substitute, or -1 (answered "not found")
 static int64_t img_serve(mount_t *m, int64_t k, const char *path) {
     img_ent *ent = &m->img->e[k];
@@ -1104,7 +1142,9 @@ static int64_t img_serve(mount_t *m, int64_t k, const char *path) {
     if (zstd_check_on() && ent->b >= 4) {
         uint8_t h[4];
         int got_header = 0;
-        if (m->img->aux && (ent->flags & IMG_ENT_ZSTD)) {
+        if (m->img->reader) {
+            got_header = m->img->reader(m->img->aux, ent->a, 0, h, sizeof h) == sizeof h;
+        } else if (f & IMG_ENT_ZSTD) {
             char why[400] = "";
             const uint8_t *zbytes = nup_z_get(m->img, ent->a, why, sizeof why);
             if (zbytes) {
@@ -1130,6 +1170,7 @@ static int64_t img_serve(mount_t *m, int64_t k, const char *path) {
 // Xbox button labels (DM_XBOX_LABELS=1, below h_fs_GetFileOpenMode): a font archive the game opens is served patched from memory; -1 when it is not one or the patch did not apply
 static int labels_open(const char *path, int mode);
 HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Result, h_fs_OpenFile, uint64_t *out, const char *path, int mode) { dm_thread_service_request();
+    pthread_once(&g_fslog_once, fslog_init);
     int mi; int64_t k; uint64_t fst0 = now_ns();
     { int lf = labels_open(path, mode); if (lf >= 0) { g_fmode[lf] = (uint8_t)mode; *out = FH_OUT(lf); return RES_OK; } }
     if (img_path(path, &mi, &k)) {
@@ -1137,15 +1178,16 @@ HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Re
         if (!g_mnt[mi].img->e[k].type) return RES_PATH_NOT_FOUND;
         if (mode & (MODE_WRITE | MODE_APPEND)) { LOG("fs write to a read-only mount: %s", path); return RES_FAIL; }
         img_ent *ent = &g_mnt[mi].img->e[k];   // a damaged file is named once, at its first open
-        if ((ent->flags & IMG_ENT_DAMAGED) && !(__atomic_fetch_or(&ent->flags, IMG_ENT_REPORTED, __ATOMIC_RELAXED) & IMG_ENT_REPORTED))
+        if ((img_flags(ent) & IMG_ENT_DAMAGED) && !(__atomic_fetch_or(&ent->flags, IMG_ENT_REPORTED, __ATOMIC_RELAXED) & IMG_ENT_REPORTED))
             LOG("[RED] fs %s is marked damaged in its image (it failed a hash check when the image was made); its bytes may be wrong", path);
         if ((k = img_serve(&g_mnt[mi], k, path)) < 0) return RES_PATH_NOT_FOUND;
         ent = &g_mnt[mi].img->e[k];
-        if (ent->flags & IMG_ENT_ZSTD) {   // a compressed file of a NUP package: decompressed now, held until CloseFile
+        if (img_flags(ent) & IMG_ENT_ZSTD) {   // a compressed file of a NUP package: decompressed now, held until CloseFile
             char why[400] = "";
             if (!nup_z_get(g_mnt[mi].img, ent->a, why, sizeof why)) { LOG("[RED] fs %s: cannot decompress it from %s: %s", path, ((nup_aux *)g_mnt[mi].img->aux)->what, why); return RES_FAIL; }
         }
         *out = FH_OUT(IMG_HANDLE(mi, k));
+        fs_stat_note(0, fst0, 0);
         fslog_img_open(mi, k, path);   // DM_FSLOG names image files
         if (g_flag.fs) LOG("fs open [%.2fs] %s mode=%d → image entry %lld", (now_ns() - g_t0_ns) / 1e9, path, mode, (long long)k);
         return RES_OK;
@@ -1163,7 +1205,6 @@ HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Re
     { const char *c = strchr(path, ':'); size_t ln = c ? (size_t)(c - path) : 0; uint16_t token = 0;
       for (int i = 0; c && i < g_nmnt; i++) if (mnt_is(&g_mnt[i], path, ln) && g_mnt[i].txn_root >= 0) { token = (uint16_t)(g_mnt[i].txn_root + 1); break; }
       atomic_store(&g_ftxn[fd], token); }
-    fslog_init();
     if (g_fslog && fd < 4096) { pthread_mutex_lock(&g_fslog_lock); free(g_fdpath[fd]); g_fdpath[fd] = strdup(path); pthread_mutex_unlock(&g_fslog_lock); }
     fs_stat_note(0, fst0, 0);
     if (g_flag.fs) LOG("fs open [%.2fs] %s mode=%d → fd %d", (now_ns() - g_t0_ns) / 1e9, path, mode, fd);
@@ -1172,25 +1213,31 @@ HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Re
 HLE_FORCE("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm", "fsp-srv → pread(2)", Result, h_fs_ReadFile, size_t *out, uint64_t h, int64_t off, void *buf, size_t sz) { dm_thread_service_request(); h = FH_IN(h);
     if (!h) { *out = 0; return RES_FAIL; }   // a file handle is an fd; 0 is stdin and never a file the game opened: the null handle the game keeps using after a failed open
     size_t got = 0; int reprep = 0, fd = (int)h; int64_t base = 0;
-    if (IMG_H(h)) {   // an image entry: read the image's descriptor at the entry's offset, never past its end
-        const img_ent *x = &g_mnt[IMG_M(h)].img->e[IMG_K(h)];
-        fd = g_mnt[IMG_M(h)].img->fd; base = (int64_t)x->a;
+    uint64_t fst0 = now_ns();
+    romfs_img *image = NULL;
+    if (IMG_H(h)) {   // never read past an image entry's end
+        image = g_mnt[IMG_M(h)].img;
+        const img_ent *x = &image->e[IMG_K(h)];
+        fd = image->fd; base = (int64_t)x->a;
         sz = off < 0 || (uint64_t)off >= x->b ? 0 : (size_t)(x->b - off) < sz ? (size_t)(x->b - off) : sz;
-        if (x->flags & IMG_ENT_ZSTD) {   // a compressed NUP file: its decompressed bytes, held by the open (one more reference for this read, in case the game reads a closed handle)
-            romfs_img *m = g_mnt[IMG_M(h)].img; char why[400] = ""; uint64_t f0 = now_ns();
-            const uint8_t *src = nup_z_get(m, x->a, why, sizeof why);
-            if (!src) { LOG("[RED] fs ReadFile: cannot decompress a file of %s: %s", ((nup_aux *)m->aux)->what, why); return RES_FAIL; }
+        if (sz && (img_flags(x) & IMG_ENT_ZSTD)) {
+            // Keep a reference through the copy even if the game closed its handle. All readers share the accounting below.
+            char why[400] = "";
+            const uint8_t *src = nup_z_get(image, x->a, why, sizeof why);
+            if (!src) { LOG("[RED] fs ReadFile: cannot decompress a file of %s: %s", ((nup_aux *)image->aux)->what, why); return RES_FAIL; }
             dm_guest_write_prepare(buf, sz);
             memcpy(buf, src + off, sz);
-            nup_z_put(m, x->a);
-            *out = sz; fs_stat_note(1, f0, sz);
-            return RES_OK;
+            nup_z_put(image, x->a);
+            got = sz;
         }
     }
-    uint64_t fst0 = now_ns();
-    dm_guest_write_prepare(buf, sz);   // The destination may be a texture pool page write-protected by the graphics layer: a kernel write to a read-only page returns EFAULT instead of page-faulting, so unprotect and mark dirty first
+    // A kernel write into a write-protected texture pool returns EFAULT. Unprotect and mark dirty first.
+    if (got < sz) dm_guest_write_prepare(buf, sz);
     while (got < sz) {
-        ssize_t r = pread(fd, (uint8_t *)buf + got, sz - got, base + off + got);
+        uint8_t *dst = (uint8_t *)buf + got;
+        ssize_t r = image && image->reader
+            ? image->reader(image->aux, (uint64_t)base, (uint64_t)off + got, dst, sz - got)
+            : pread(fd, dst, sz - got, base + off + got);
         if (r < 0) { if (errno == EINTR) continue;
             // The graphics layer write-protects tracked pages again after each upload (nvn_dirty.c), so a page made writable above can be read-only again by the time pread
             // writes it: a plain write would fault into the tracker's handler, a system call gets EFAULT. Prepare the rest again (unprotect, mark dirty) and read on. Monster Train 2
@@ -1218,7 +1265,7 @@ HLE_FORCE("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm", "fsp-srv → pread(2)", 
     if (g_flag.fs) {   // Read metering: print a line every 64 MiB accumulated or every 1000 reads
         static uint64_t n, bytes, next_b = 64 << 20; static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
         pthread_mutex_lock(&m); n++; bytes += got;
-        if (bytes >= next_b || n % 1000 == 0) { LOG("fs read total: %llu reads %.1f MiB (this one: fd %d offset %#llx length %#zx)", n, bytes / 1048576.0, (int)h, off, got); if (bytes >= next_b) next_b += 64 << 20; }
+        if (bytes >= next_b || n % 1000 == 0) { LOG("fs read total: %llu reads %.1f MiB (this one: fd %d offset %#llx length %#zx)", (unsigned long long)n, bytes / 1048576.0, (int)h, (unsigned long long)off, got); if (bytes >= next_b) next_b += 64 << 20; }
         pthread_mutex_unlock(&m);
     }
     return RES_OK;
@@ -1265,7 +1312,7 @@ HLE_FORCE("_ZN2nn2fs9FlushFileENS0_10FileHandleE", "fsp-srv; host writes are alr
 HLE_FORCE("_ZN2nn2fs9CloseFileENS0_10FileHandleE", "fsp-srv → close(2)", void, h_fs_CloseFile, uint64_t h) { dm_thread_service_request(); h = FH_IN(h);
     if (h && IMG_H(h)) {   // an image entry holds no descriptor; a compressed NUP file gives back the bytes its open held
         const img_ent *x = &g_mnt[IMG_M(h)].img->e[IMG_K(h)];
-        if (x->flags & IMG_ENT_ZSTD) nup_z_put(g_mnt[IMG_M(h)].img, x->a);
+        if (img_flags(x) & IMG_ENT_ZSTD) nup_z_put(g_mnt[IMG_M(h)].img, x->a);
         return; }
     if (!h) return;   // the null handle after a failed open (see ReadFile): do not touch fd 0
     g_fmode[(int)h & 0xffff] = 0; atomic_store(&g_ftxn[(int)h & 0xffff], 0);

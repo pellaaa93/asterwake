@@ -45,6 +45,7 @@ final class Profile {
     String presetFrom = "";   // game.tsv res_preset_from rows (build.gradle presetFromOf): "<old id>=<id>", ';' between them; a stored Resolution that the profile no longer has takes the id it maps to (ResPresets.mapStored)
     boolean cheats;   // game.tsv has cheats rows (build.gradle; Prepare puts the files into the pack): Game settings › Cheats and the in-game panel's Cheats section (Cheats.java)
     boolean timeOfDay;   // game.tsv time_of_day 1: a day/night cycle that follows the user clock; the Game tab gets the Time of day row (TimeOfDay)
+    boolean ramSaver;   // game.tsv ram_saver on (build.gradle ramSaverOf): RAM saver starts on for it on devices of 12 GB or less (Prefs.ramSaverDefault)
     boolean texSoft;   // game.tsv tex_soft on (build.gradle texSoftOf): soft textures by default, so Game settings › Texture detail's default is Softer, not Full
     boolean handheld;   // game.tsv op_mode handheld (build.gradle handheldOf): the host starts the game in handheld mode; Game settings › Console mode shows it as the default
     boolean linkPlay;   // game.tsv link_play 1: offer the opt-in phone-to-PC join settings (LinkPlay); absent means no row.
@@ -562,6 +563,7 @@ final class Profile {
             p.cheats = c.length > 30 && c[30].equals("1");
             p.handheld = c.length > 31 && c[31].equals("1");
             p.texSoft = c.length > 33 && c[33].equals("1");
+            p.ramSaver = c.length > 34 && c[34].equals("1");
             if (c.length > 32 && !c[32].isEmpty()) {
                 p.fpsProfileCaps = java.util.Arrays.stream(c[32].split(" +")).mapToInt(Integer::parseInt).toArray();
             }

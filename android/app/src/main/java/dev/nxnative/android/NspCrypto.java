@@ -221,9 +221,27 @@ final class NspCrypto extends Nup.Source {
         byte[] h = new byte[0xc00];
         read(offset, h, 0, h.length);
         if (nca3(h)) return h;
+        cryptHeader(h, Cipher.DECRYPT_MODE);
+        if (!nca3(h)) throw new IOException("Incorrect header_key or unsupported NCA format (expected NCA3)");
+        return h;
+    }
+
+    /** Some cartridge-to-NSP conversions clear the distribution byte but keep the original content IDs. */
+    byte[] gameCardHeader(long offset) throws IOException {
+        byte[] h = new byte[0xc00];
+        read(offset, h, 0, h.length);
+        if (nca3(h) || !keys.containsKey("header_key")) return null;
+        cryptHeader(h, Cipher.DECRYPT_MODE);
+        if (!nca3(h) || h[0x204] != 0) return null;
+        h[0x204] = 1;
+        cryptHeader(h, Cipher.ENCRYPT_MODE);
+        return h;
+    }
+
+    private void cryptHeader(byte[] h, int mode) throws IOException {
         byte[] key = required("header_key");
         try {
-            Cipher data = ecb(key, 0, Cipher.DECRYPT_MODE);
+            Cipher data = ecb(key, 0, mode);
             Cipher tweaks = ecb(key, 16, Cipher.ENCRYPT_MODE);
             // Six 512-byte XTS data units. NCA encodes the sector number in big-endian order.
             for (int s = 0; s < 6; s++) {
@@ -245,10 +263,8 @@ final class NspCrypto extends Nup.Source {
                 Arrays.fill(tweak, (byte)0);
             }
         } catch (GeneralSecurityException e) {
-            throw new IOException("Could not decrypt NCA header", e);
+            throw new IOException("Could not process NCA header", e);
         }
-        if (!nca3(h)) throw new IOException("Incorrect header_key or unsupported NCA format (expected NCA3)");
-        return h;
     }
 
     static boolean nonzero(byte[] b, int off, int n) {

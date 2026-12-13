@@ -6,6 +6,7 @@
 #include "../gfx/nvn/dmsh_chain.h"
 #if PLAT_ANDROID
 #include "../gfx/vk_android/vk_android.h"
+#include "../gfx/vk_android/vka_lowram.h"
 #else
 #include "hle.h"
 #endif
@@ -79,9 +80,23 @@ static void fastboot_apply(void) {
     }
     free(s);
 }
+// RAM saver: Strong (DM_VK_RAM_SAVER=2) in Ocarina of Time: shorter foliage and model detail distances, each only where the environment (Game settings > Advanced, env.txt) has none.
+// The numbers are vka_lowram.h's. Read once here: a level changed while the game runs keeps the distances it started with
+static void strong_apply(void) {
+#if PLAT_ANDROID
+    const char *e = getenv("DM_VK_RAM_SAVER");
+    if (!e || !vklr_strong(atoi(e)) || strcmp(DM_GAME_ID, "0400486024DEC000")) return;
+    static const char *const kv[][2] = {{"DM_OOT_FOLIAGE_DISTANCE", VKLR_STRONG_OOT_FOLIAGE_DISTANCE}, {"DM_OOT_LOD_SCALE", VKLR_STRONG_OOT_LOD_SCALE}};
+    for (unsigned i = 0; i < sizeof kv / sizeof *kv; i++) {
+        int had = getenv(kv[i][0]) != NULL; if (!had) setenv(kv[i][0], kv[i][1], 0);
+        LOG("RAM saver Strong: %s=%s%s", kv[i][0], getenv(kv[i][0]), had ? " (set by the player, kept)" : "");
+    }
+#endif
+}
 static void host_preload(int argc, char **argv) {
     g_t0_ns = proc_start_mono_ns();
     fastboot_apply();
+    strong_apply();
     flags_init();
     if (argc < 2) die("usage: dmhost <dir> [mod...] [-- game arguments...]");
     // Time zone: a game gets local time from nn::time (ToCalendarTime / ToPosixTime, hle_time.c), which converts with the host's zone, so its screens show this machine's time.

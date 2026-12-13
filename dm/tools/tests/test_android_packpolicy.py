@@ -29,6 +29,15 @@ class Policy(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.splitlines()
 
+    def test_shader_workers_adapt_to_the_phone(self):
+        # request (0 = Auto), available CPUs, MiB available, Android's low-memory threshold, low flag, thermal status
+        cases = [('0 8 8192 512 0 0', 7), ('0 12 12000 512 0 0', 11), ('8 4 8192 512 0 0', 3),
+                 ('0 1 800 512 0 0', 1), ('3 12 12000 512 0 0', 3), ('8 8 2560 512 0 0', 2),
+                 ('8 8 2560 1024 0 0', 1), ('0 8 8000 512 1 0', 1), ('0 8 8192 512 0 2', 3),
+                 ('8 8 8192 512 0 3', 1), ('1 8 8192 512 0 0', 1), ('0 12 16384 512 0 6', 1)]
+        values = self.run_on(*(f'shaders {args}' for args, _ in cases))
+        self.assertEqual(list(map(int, values[:len(cases)])), [expected for _, expected in cases])
+
     def reasons(self, *lines):
         return [l.split('\t')[:2] for l in self.run_on(*lines)[:-1]]
 

@@ -24,6 +24,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include "vka_fbcopy.h"
 #ifndef FALLOC_FL_KEEP_SIZE
 #define FALLOC_FL_KEEP_SIZE 0x01
 #endif
@@ -38,7 +39,6 @@
 #define SEEK_HOLE 4
 #endif
 
-enum { VKFB_PG = 4096 };
 typedef struct { uintptr_t lo, hi; } vkfb_run;   // a readable run of the range
 
 // An unlinked file in dir: O_TMPFILE, else a named one unlinked at once. -1 with *err set when neither works
@@ -60,6 +60,11 @@ static inline int64_t vkfb_alloc(int fd, uint64_t *next, uint64_t n) {
     *next = e; return (int64_t)off;
 }
 static inline int vkfb_punch(int fd, uint64_t off, uint64_t n) { return fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, (off_t)off, (off_t)n) ? -errno : 0; }
+// The file's [off, off + n) unwritten again: zeros with no read from flash, its blocks still reserved (a punched hole would need new ones at the next write, and a full disk is SIGBUS there)
+#ifndef FALLOC_FL_ZERO_RANGE
+#define FALLOC_FL_ZERO_RANGE 0x10
+#endif
+static inline int vkfb_unwrite(int fd, uint64_t off, uint64_t n) { return fallocate(fd, FALLOC_FL_ZERO_RANGE | FALLOC_FL_KEEP_SIZE, (off_t)off, (off_t)n) ? -errno : 0; }
 static inline int vkfb_zero_page(const void *p) { const uint64_t *w = (const uint64_t *)p; uint64_t o = 0; for (int i = 0; i < VKFB_PG / 8; i++) o |= w[i]; return !o; }
 // Pages of [a, a + 4096 k) with data: pagemap bits 63 (present) or 62 (swapped). pm < 0, or a read that fails: every page counts (the zero check still skips empty ones)
 static inline void vkfb_touched(int pm, uintptr_t a, size_t k, uint8_t *t) {
@@ -168,5 +173,25 @@ static inline int vkfb_cut(vkfb_tab *t, uintptr_t lo, uintptr_t hi, vkfb_piece *
         else { memmove(&t->p[i], &t->p[i + 1], (size_t)(t->n - i - 1) * sizeof *t->p); t->n--; i--; }
     }
     return k;
+}
+// A copy of n bytes from s to d is about to overwrite what d holds: its whole pages that are the file's and not in memory are made unwritten, so the copy's faults read nothing.
+// [d, d + n) is inside the piece p. Runs under VKFB_FRESH_RUN pages are left alone (the call costs more than their read). Returns the bytes unwritten
+static inline uint64_t vkfb_fresh(int fd, const vkfb_piece *p, uintptr_t d, uintptr_t s, size_t n, size_t *skipped) {
+    uintptr_t a = (d + VKFB_PG - 1) & ~(uintptr_t)(VKFB_PG - 1), e = (d + n) & ~(uintptr_t)(VKFB_PG - 1); uint64_t done = 0;
+    if (a < p->lo) a = p->lo;
+    if (e > p->hi) e = p->hi;
+    if (e <= a || (s < e && s + n > a)) return 0;   // (an overlapping copy: its source must stay)
+    unsigned char v[512];
+    for (; a < e;) {
+        size_t k = (e - a) / VKFB_PG < sizeof v ? (e - a) / VKFB_PG : sizeof v;
+        if (mincore((void *)a, k * VKFB_PG, v)) return done;
+        for (size_t i = 0; i < k;) {
+            size_t j = i; while (j < k && !(v[j] & 1)) j++;
+            if (!vkfb_short_run(j - i, skipped) && !vkfb_unwrite(fd, p->off + (a - p->lo) + i * VKFB_PG, (j - i) * VKFB_PG)) done += (j - i) * VKFB_PG;
+            i = j + 1;
+        }
+        a += k * VKFB_PG;
+    }
+    return done;
 }
 static inline uint64_t vkfb_tab_bytes(const vkfb_tab *t) { uint64_t b = 0; for (int i = 0; i < t->n; i++) b += t->p[i].hi - t->p[i].lo; return b; }

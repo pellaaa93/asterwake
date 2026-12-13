@@ -114,9 +114,8 @@
     <string name="home_keep_both">Залишити обидва</string>
     <string name="home_added_to_name">Додано до %1$s</string>
     <string name="home_companion_added">%1$s лишається окремим файлом поруч із грою, як її оновлення та DLC. Гра працює у підготовленій версії, доки ви не підготуєте її знову: це збере код найновішої версії та повторно використає вже перекладені шейдери. Збереження лишаються.</string>
-    <string name="thor_driver_stock">Turnip 944ddb8 · незмінна Mesa</string>
     <string name="thor_driver_oq">Turnip 944ddb8 · Asterwake, без очікування запитів</string>
-    <string name="thor_driver_sparse">Turnip 944ddb8 · Asterwake, розріджені текстури (тест)</string>
+    <string name="thor_driver_default">Turnip c5ef4bd · Asterwake, Adreno 6xx–8xx, без очікування запитів</string>
     <string name="home_lossless_dll_installed">Lossless.dll встановлено</string>
     <string name="home_more">Більше</string>
     <string name="home_needed_to_read_a_dump">Потрібно для читання папки дампа на її поточному місці. Файл .nup працює без цього, а папку дампа можна натомість скопіювати в додаток.</string>
@@ -203,6 +202,7 @@
     <string name="lower_screen_celsius">%1$d °C</string>
     <string name="lower_screen_cpu_cap">Обмеження частоти CPU: %1$s</string>
     <string name="lower_screen_driver">Драйвер GPU: %1$s</string>
+    <string name="lower_screen_hold">Утримуйте, щоб відкрити застосунок</string>
     <string name="lower_screen_unknown">—</string>
     <string name="settings_picture_from_the_release_notes">Зображення з приміток до релізу</string>
     <string name="settings_update_channel">Канал оновлень</string>
@@ -347,7 +347,7 @@
     <string name="settings_debug_logs">Журнали налагодження</string>
     <string name="settings_debug_logs_note">Записує всі групи журналу в журнал гри (DM_LOG=all), як у тестах. Важче: для тестування, не для гри. Діє з наступного запуску гри.</string>
     <string name="settings_shader_workers">Робочі потоки шейдерів</string>
-    <string name="settings_shader_workers_note">Ядра, які підготовка шейдерів гри використовує одночасно (типово 7, до 8). Більше — швидше, але потребує більше пам’яті й більше гріє. Діє з наступного запуску кроку шейдерів (Пауза, потім Продовжити).</string>
+    <string name="settings_shader_workers_note">Автоматичний режим враховує доступні ядра, вільну оперативну пам’ять і температуру. Вибране вручну число є верхньою межею. Ліміт перераховується на початку й після відновлення підготовки шейдерів.</string>
     <string-array name="arr_layer_label">
         <item>Вимкнено</item>
         <item>Лише число</item>
@@ -383,6 +383,10 @@
     <string name="game_position_this_screen">Позиція (цей екран)</string>
     <string name="game_press_l_r">Натисніть L + R</string>
     <string name="game_ram_saver">Економія ОЗП</string>
+    <string name="game_ram_saver_off">Вимкнено</string>
+    <string name="game_ram_saver_on">Увімкнено</string>
+    <string name="game_ram_saver_strong">Сильний</string>
+    <string name="game_ram_saver_note">Увімкнено тримає гру в межах приблизно 70 % оперативної пам\'яті телефона, але текстури завантажуються частіше. Сильний — для телефонів із 8 ГБ: також найм\'якші текстури, менша дальність огляду в деяких іграх і менше конвеєрів, підготовлених заздалегідь</string>
     <string name="game_recommended_for_this_phone">Рекомендовано для цього телефона</string>
     <string name="game_remove_picked">Видалити обране…</string>
     <string name="game_remove_ticked">Видалити позначене</string>
@@ -421,7 +425,7 @@
     <string name="game_the_game_will_follow_global">Гра використовуватиме глобальні налаштування. Додаткові змінні оточення залишаться.</string>
     <string name="game_the_settings_you_changed_for">Змінені вами параметри цієї гри, для яких є рекомендація під цей телефон, знову приймуть її. Інші ваші налаштування залишаться.</string>
     <string name="game_this_game_picks_its_own">Ця гра сама визначає частоту кадрів</string>
-    <string name="game_this_makes_the_whole_shader">Ця дія перезбере весь набір шейдерів у цій версії. Це триватиме певний час: тримайте телефон на зарядці. Поки триває збірка, гра працюватиме на старих шейдерах.</string>
+    <string name="game_this_makes_the_whole_shader">Заново компілюються лише відсутні шейдери й ті, які не вдалося перевірити. Під час оновлення можна грати.</string>
     <string name="game_update_shaders">Оновити шейдери</string>
     <string name="game_update_shaders_2">Оновити шейдери?</string>
     <string name="game_use_recommended">Застосувати рекомендовані</string>
@@ -609,7 +613,7 @@
     <string name="home_edition_choose_edition">Nintendo Switch 2 Edition</string>
     <string name="home_edition_choose_switch">Nintendo Switch</string>
     <string name="game_title_for">%1$s · %2$s</string>
-    <string name="game_older_shaders_update_text">Зараз гра працює на старіших шейдерах. Ця версія створює шейдери оновленим транслятором. «Оновити шейдери» збере весь набір зараз, що займе певний час: тримайте телефон на зарядці. Пізніше: сторінка гри › Сховище › Підготувати знову.</string>
+    <string name="game_older_shaders_update_text">Можна грати вже зараз. Оновлення зберігає шейдери, які збігаються. Також можна оновити пізніше в розділі Сховище › Підготувати знову.</string>
     <string name="game_show_n">Показати %1$d</string>
     <plurals name="game_show_advanced_n_settings">
         <item quantity="one">Показати розширені, %1$d параметр</item>
@@ -1629,4 +1633,32 @@
     <string name="companion_trust">Цей пакет містить нативний код, який має такі самі права доступу до файлів, як і застосунок. Встановлюйте його, лише якщо довіряєте джерелу.</string>
     <string name="companion_newer">Для цього допоміжного екрана потрібна новіша версія застосунку.</string>
     <string name="companion_invalid">Не вдалося встановити пакет. Перевірте пакет і вільне місце у сховищі.</string>
+    <string name="nx_playback">Джерело даних гри</string>
+    <string name="nx_using_archive">Наступний запуск із NX.</string>
+    <string name="nx_using_original">Наступний запуск у початковому форматі.</string>
+    <string name="nx_original">Початковий формат</string>
+    <string name="nx_play_original">Грати в початковому форматі</string>
+    <string name="nx_play_archive">Грати з NX</string>
+    <string name="nx_stay">Рекомендовано початковий формат</string>
+    <string name="nx_try">Варто спробувати NX</string>
+    <string name="nx_uncertain">Немає явної переваги NX</string>
+    <string name="nx_raw">Дані гри вже не стиснені. NX потребуватиме додаткового декодування.</string>
+    <string name="nx_big_file">Після розпакування файл займає %1$d МіБ. NX може швидше завантажувати невеликі частини.</string>
+    <string name="nx_small">Стиснені лише малі файли. Прискорення малоймовірне.</string>
+    <string name="nx_unavailable">Не вдалося перевірити файли. Джерело не змінено.</string>
+    <string name="nx_manage">Керувати архівом NX…</string>
+    <string name="nx_pick">Вибрати архів NX…</string>
+    <string name="nx_convert_action">Перетворити на NX на цьому пристрої</string>
+    <string name="nx_convert_confirm">Asterwake створить копію NX і перемкне гру на неї після перевірки. Збережіть оригінал NUP, щоб будь-коли повернутися до нього. Залиште застосунок відкритим і звільніть місце для тимчасових файлів.</string>
+    <string name="nx_convert_running">Перетворення даних гри… Залиште Asterwake відкритим.</string>
+    <string name="nx_convert_space">Звільніть достатньо місця для перетвореного архіву й тимчасових файлів.</string>
+    <string name="nx_convert_failed">Перетворення на NX не завершилося.</string>
+    <string name="nx_remove_action">Скасувати вибір NX</string>
+    <string name="nx_remove_confirm">Використовуйте оригінальні файли гри й видаліть копію NX, створену Asterwake. Архів, вибраний у вікні вибору файлів, залишиться на місці.</string>
+    <string name="nx_checking">Перевірка архіву NX…</string>
+    <string name="nx_pick_again">Знову виберіть відповідний архів NX у налаштуваннях сховища гри.</string>
+    <string name="nx_single_program">Наразі запуск з архіву NX підтримує лише пакети з однією програмою.</string>
+    <string name="nx_build_ids">Для запуску з архіву NX потрібен підготовлений пакет з ідентифікатором збірки для кожного модуля. За потреби підготуйте гру ще раз.</string>
+    <string name="nx_read_failed">Не вдалося використати цей архів NX. %1$s</string>
+    <string name="nx_file_missing">Не вдалося відкрити архів NX.</string>
 </resources>

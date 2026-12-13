@@ -61,7 +61,7 @@ Which games recommend what is on each game's page in [Games](Games).
 | System | **GPU driver** | [GPU drivers](GPU-Drivers) |
 | | **Time of day** | [Settings: Game](Settings-Game#time-of-day) |
 | | **Advanced** | every switch with a search box: [Settings: Advanced](Settings-Advanced) |
-| | **Shader workers** | how many cores a game's shader preparation uses at once, 1 to 8 (7 by default). More is faster but uses more memory and makes more heat. Applies from the next start of the shaders step (Pause, then Resume) |
+| | **Shader workers** | Auto shows how many workers the device can use now. It considers available CPU cores, memory and heat. A number sets a lower ceiling. Each start or resume of shader preparation checks the limit again. |
 | | **Users** (the round button with your letter at the top right of Home: **Player ID**, **Choose a picture**, **Use an icon instead**, **Miis**: a list where **Create Mii** adds one and **Import Miis** reads another emulator's Mii database or a ZIP holding it; games that ask for a Mii see these), **Folders**, **Storage**, **Keep the screen on while preparing** | [Saves and storage](Saves-and-Storage), [First start and Prepare](First-Start-and-Prepare) |
 | Help | **Readiness check**, **Graphics self-test**, **Share log**, **Tester settings** | [Troubleshooting](Troubleshooting) |
 | About | build tag, the games this build includes | the list tells you whether your game is in this app |

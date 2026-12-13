@@ -12,7 +12,7 @@ Experimental. It plays, and the foliage is drawn on every driver. The first star
 | Version | 2.0 (only version 2.0 is tested; other versions get a warning, and you can try them) |
 | Frame rate | The game's own limit is 60 fps. About 30 fps in Kokiri Forest on Qualcomm's driver and about 50 indoors; Castle Town on Turnip is slow on its first visits |
 | Driver | System (Qualcomm) recommended when its version is 0x80320000 or newer; Turnip also works |
-| Game-specific settings | Resolution presets, Draw distance, Fog at the cut, Shadow range, Foliage distance, Model detail distance, Full vegetation, Max resolution, Texture pool x2, Unlocked frame rate, Keep cave walls, Aspect ratio, Cheats |
+| Game-specific settings | Resolution presets, Shadow range, Foliage distance, Model detail distance, Full vegetation, Max resolution, Texture pool x2, Unlocked frame rate, Keep cave walls, Aspect ratio, Cheats |
 
 ## Slow first starts
 
@@ -22,14 +22,18 @@ The GPU driver builds its pipelines the first time it sees each shader. The firs
 
 Tap **Recommended** at the top of the game's page. On Qualcomm phones it selects the system driver (from driver version 0x80320000), the **Performance** resolution preset and **Full vegetation** off. Older Qualcomm drivers get no driver recommendation: two players with an AYN Thor (Adreno 740, driver 0x802a4035) crashed on the system driver and Turnip worked there.
 
+## 8 GB and 12 GB devices
+
+RAM saver starts on for this game on devices with 12 GB or less (**On** at 12 GB, **Strong** at 8 GB); your own pick stays. On an AYN Thor held to 12 GB of memory, the game ran a 14-minute route through Hyrule Field, Castle Town and Zora's Domain at about 26 fps. Held to 8 GB it ran at about 25 fps, but it is on the edge there: Android closed it in two runs of four, after 10 to 14 minutes, when background apps (Google Play services) kept restarting. Close other apps before you play on an 8 GB device. Neither size has been tried on a real device of that size yet.
+
+On 16 GB devices the game's texture data stays in RAM (Advanced > **Textures in storage** is off there unless RAM saver is on), which saves about 45 GB of writes to storage per 15 minutes of play.
+
 ## Settings that matter for this game
 
 | Setting | What it does | When to toggle | What to expect | Default |
 |---|---|---|---|---|
 | Resolution | One setting, three choices, in Game settings and the in-game Display tab. **Quality**: window 1920x1080, the game's own dynamic resolution. **Balanced**: 1920x1080 window, fixed 1280x720 scene. **Performance**: 1280x720 window, fixed about 960x540 scene. | Quality if your phone has GPU headroom; Performance otherwise. | The window changes at once; the 3D scene at the next start. In Kokiri Forest on an Adreno 840 and the system driver the GPU time was 42.7 ms at Quality and 39.0 ms at Performance, so the scene size is not the main cost. | Performance (until you choose) |
 | Keep GPU clock up | Keeps the phone's system from lowering the GPU's top clock in a menu (game page, Performance tab, Speed). | The game starts play at 20 fps after the main menu and stays there, while other starts run at 30 (seen on an AYN Odin 3, Qualcomm's driver, 1 start of 6). | Fixes that case; the phone runs warmer in menus. Not recommended automatically: no fact the driver reports tells such a phone apart. | Off |
-| Draw distance | Caps how far the game draws (Long 300, Medium 150, Short 80, Very short 40). A live slider in the in-game Performance tab and a row under Game settings > Advanced. | When a field or town is slow. | The biggest saving of the four: about 2,600 objects drawn a frame at Auto against about 1,400 at Medium in one field walk. Far scenery is cut off and appears as you walk; fields show a plain horizon. | Auto (the game's own) |
-| Fog at the cut | With a Draw distance set, pulls the game's own distance fog in so the cut ends in haze: Off, Light, Medium or Strong. Live slider (Auto is off). | When a short Draw distance shows a plain line at the horizon. | Light: the hard horizon band becomes a fade into the sky. Medium and Strong: thicker haze from nearer, distant hills bluish; reflections are fogged too. Tried at distance 100 on one phone; not checked on every area, driver or cutscene. | Auto (off) |
 | Shadow range | Shortens the moving shadows (Long 500, Medium 200, Short 100, Very short 50). Live slider. | When it is slow. | About 10 to 20 % fewer objects at Short and Very short. Distant shadows stop at a line at the short values. | Auto |
 | Foliage distance | Grass, bushes and small trees end at 75, 50 or 35 % of the game's distance. Live slider. | In vegetation-heavy places. | Not measured to lower the object count yet. | Auto |
 | Model detail distance | Models switch to simpler versions nearer (0.75, 0.5, 0.3). Live slider. | In towns and fields. | Does not lower the object count; any gain would be GPU time and is not confirmed. | Auto |
@@ -46,7 +50,7 @@ Tap **Recommended** at the top of the game's page. On Qualcomm phones it selects
 
 Max resolution, Texture pool x2 and Unlocked frame rate patch the game's code, so after switching them on the app may say "Needs Prepare again". The distance rows and the fog row also need the game prepared with this version: a game prepared earlier shows "Needs Prepare again" once.
 
-The distance sliders (and Fog at the cut) are independent: each changes only its own value, and none adjusts another. They are new and measured on one phone only; the phone warmed up during the tests, so frame-rate figures moved between runs. Tell us what you see on yours.
+The distance sliders are independent: each changes only its own value, and none adjusts another. They are new and measured on one phone only; the phone warmed up during the tests, so frame-rate figures moved between runs. Tell us what you see on yours.
 
 ## Known issues
 

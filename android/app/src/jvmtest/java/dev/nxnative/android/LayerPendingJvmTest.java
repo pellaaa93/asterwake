@@ -62,8 +62,13 @@ public final class LayerPendingJvmTest {
             case "label2": System.out.println("label2 " + LayerStatus.label(Integer.parseInt(a[1]), a[2].equals("-") ? null : a[2], Boolean.parseBoolean(a[3]), Boolean.parseBoolean(a[4]), Integer.parseInt(a[5]), a[6].equals("-") ? null : a[6])); break;
             case "building-own": { LayerPending.selfPackage = a[3]; LayerPending.alive = pid -> a[4].equals("alive"); System.out.println("building-own " + LayerPending.building(new File(a[1]), Long.parseLong(a[2]))); break; }
             case "clear-stale": { LayerPending.selfPackage = a[3]; LayerPending.alive = pid -> a[4].equals("alive"); System.out.println("clear-stale " + LayerPending.clearStale(new File(a[1]), Long.parseLong(a[2]))); break; }
-            case "verifydue": System.out.println("verifydue " + LayerGuard.verifyDue(Integer.parseInt(a[1]), Integer.parseInt(a[2]), Boolean.parseBoolean(a[3]), Long.parseLong(a[4]), Long.parseLong(a[5]), Boolean.parseBoolean(a[6]), Boolean.parseBoolean(a[7]))); break;
             case "idlestop": { String w = LayerGuard.idleVerifyStop(Boolean.parseBoolean(a[1]), Boolean.parseBoolean(a[2]), Boolean.parseBoolean(a[3]), a[4].equals("-") ? null : a[4], Boolean.parseBoolean(a[5]), Integer.parseInt(a[6]), Boolean.parseBoolean(a[7])); System.out.println("idlestop " + (w == null ? "-" : w)); break; }
+            case "checkpause": {
+                String why = LayerGuard.checkPause(Boolean.parseBoolean(a[1]), Boolean.parseBoolean(a[2]), Boolean.parseBoolean(a[3]),
+                        Boolean.parseBoolean(a[4]), Boolean.parseBoolean(a[5]), Integer.parseInt(a[6]), Float.parseFloat(a[7]),
+                        Boolean.parseBoolean(a[8]), Long.parseLong(a[9]) << 20, Long.parseLong(a[10]) << 20);
+                System.out.println("checkpause " + (why == null ? "-" : why)); break;
+            }
             case "toverify": {   // toverify <layer> <library> <title ID> <version>: what is still to verify (LayerKept.toVerify: verify-only less what built.tsv settles)
                 try (LayerKept k = new LayerKept(new File(a[2]), a[3])) { System.out.println("toverify " + String.join(",", new java.util.TreeSet<>(k.toVerify(new File(a[1]), a[4])))); }
                 break;

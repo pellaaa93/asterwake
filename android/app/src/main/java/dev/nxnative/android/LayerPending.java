@@ -33,10 +33,12 @@ final class LayerPending {
      * built.tsv at the folder's top count (as shader_layer.py read_built). version null: the shared list, every row settles (the older rule)
      */
     static Set<String> pending(File root, String version) {
-        Set<String> req = new TreeSet<>();
-        File[] fs = new File(root, "req").listFiles((d, name) -> name.endsWith(".ctl") && name.length() == 20);
-        if (fs == null) return req;
-        for (File f : fs) req.add(f.getName().substring(0, 16));
+        return pending(root, version, requested(root));
+    }
+
+    static Set<String> pending(File root, String version, Set<String> all) {
+        Set<String> req = new TreeSet<>(all);
+        if (req.isEmpty()) return req;
         forRows(root, version, (k, st, v) -> { if (version == null || "ok".equals(st) || version.equals(v)) req.remove(k); });
         return req;
     }

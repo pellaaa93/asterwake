@@ -1,0 +1,7 @@
+StevenMXZ/Adreno-Tools-Drivers patches (GPL-3.0; credits in CREDITS.md) picked for Mesa c5ef4bd, the commit v40 was built from:
+branch A8xx HEAD (2026-11-30), except these four taken from tag v40 because their later versions need a newer Mesa:
+  a8xx/0001-device-compatibility.patch, a8xx/apply_a8xx_gpus.py (HEAD passes gmem_size, from Mesa MR 46716), a8xx/a8xx_gpu_ids.py,
+  a8xx/mesh-and-compute/0001 (HEAD rebased onto a newer program state, a425517).
+Kept from after v40: a6xx/0002 KGSL context recovery (now also A8xx), a8xx/restore_gen8_profiles.py (concurrent binning off on A8xx).
+Left out: a7xx/0001-oneui-ubwc-hint.patch, common/tu-vauzi-mutable-ubwc.patch (A740 suspects for #13/#6).
+Also left out: a6xx/0001 (experimental; drops upstream's A630/A650 hang workaround). minApi 30: the library imports C11 threads (LIBC_R).
