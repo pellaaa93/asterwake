@@ -33,12 +33,6 @@ import java.util.Locale;
 final class GpuDriver {
     private GpuDriver() {}
 
-    /** The driver the picker and the download list mark " (recommended)": the Qualcomm build 891.14 of StevenMXZ/Adreno-Tools-Drivers (release tag v891.14; the best results seen on
-     *  Qualcomm GPUs, wiki GPU-Drivers). An installed driver matches by "891.14" in its meta.json name or its folder name (a zip without a name takes the asset's, "v891.14").
-     *  It is only marked: the app never picks a driver by itself, a game's recommend row still decides the default */
-    static final String RECOMMENDED_VERSION = "891.14", RECOMMENDED_REPO = "StevenMXZ/Adreno-Tools-Drivers", RECOMMENDED_TAG = "v891.14";
-    static boolean recommended(Info i) { return i.name.contains(RECOMMENDED_VERSION) || i.dir.getName().contains(RECOMMENDED_VERSION); }
-
     /** Whether a driver is a Mesa one (Turnip, Freedreno): its meta.json name, vendor or library says so. A display hint only (the warning below), never a choice of the host */
     static boolean isMesa(Info i) {
         String s = (i.name + " " + i.vendor + " " + i.library).toLowerCase(java.util.Locale.ROOT);
@@ -213,7 +207,12 @@ final class GpuDriver {
         List<String> labels = new ArrayList<>();
         labels.add(Tx.s(R.string.game_system_the_phone_s_own));
         int checked = 0;
-        for (int k = 0; k < inst.size(); k++) { labels.add(inst.get(k).label() + (recommended(inst.get(k)) ? " (recommended)" : "")); if (sel != null && inst.get(k).dir.equals(sel.dir)) checked = k + 1; }
+        String recommended = ThorProfile.mainDefault();
+        for (int k = 0; k < inst.size(); k++) {
+            Info driver = inst.get(k);
+            labels.add(driver.dir.getName().equals(recommended) ? Tx.s(R.string.game_recommended_value, driver.label()) : driver.label());
+            if (sel != null && driver.dir.equals(sel.dir)) checked = k + 1;
+        }
         new PadFocus.Builder(a).setTitle(Tx.s(R.string.game_gpu_driver_takes_effect_at))
                 .setSingleChoiceItems(labels.toArray(new String[0]), checked, (d, w) -> { select(a, w == 0 ? null : inst.get(w - 1)); d.dismiss(); })
                 .setPositiveButton(Tx.s(R.string.game_install), (d, w) -> installDialog(a, request))

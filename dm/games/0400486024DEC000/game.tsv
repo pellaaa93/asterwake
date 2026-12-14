@@ -114,7 +114,7 @@ recommend	driver.id=8,driver.version>=0x80320000	driver=system
 recommend	any	res_preset=performance	vegetation=on
 # AYN Thor with Turnip, measured in field combat and town traversal. See README.md "Asterwake on Adreno 740".
 # The Hyrule Field long-route read-ahead and pool-release comparisons are in README.md "Asterwake on Adreno 740".
-recommend	gpu.vendor=0x5143,gpu.device=0x43050a01,driver.id=18	fps_cap=30	upscaler=sgsr1	vegetation=on	keep_gpu_up=on	pso_async=on	predict_pipelines=on	option.DM_OOT_FPS_UNLOCK=on	option.DM_VK_PREWARM=on	option.DM_VK_PSO_SLOTS=on	option.DM_VK_RC_GPU=on	option.DM_MEM_KEEP_MB=on	option.DM_VK_UNPLACE_ASYNC=on	option.DM_VK_RAWLOAD=on	option.DM_OOT_SHORT_YIELD=on	option.DM_VK_REPLAY_HOT=on	option.DM_VK_PUSH_DELTA=on	option.DM_VK_FIRST_EDGES_AFTER_UPLOAD=on	option.DM_VK_OOT_LIGHT_ATLAS_PREFETCH=on	option.DM_VK_OCCLUSION=on
+recommend	gpu.vendor=0x5143,gpu.device=0x43050a01,driver.id=18	fps_cap=60	upscaler=sgsr1	vegetation=on	keep_gpu_up=on	pso_async=on	predict_pipelines=on	option.DM_OOT_FPS_UNLOCK=on	option.DM_VK_PREWARM=on	option.DM_VK_PSO_SLOTS=on	option.DM_VK_RC_GPU=on	option.DM_MEM_KEEP_MB=on	option.DM_VK_UNPLACE_ASYNC=on	option.DM_VK_RAWLOAD=on	option.DM_OOT_SHORT_YIELD=on	option.DM_VK_REPLAY_HOT=on	option.DM_VK_PUSH_DELTA=on	option.DM_VK_FIRST_EDGES_AFTER_UPLOAD=on	option.DM_VK_OOT_LIGHT_ATLAS_PREFETCH=on	option.DM_VK_OCCLUSION=on
 # Advanced › 3D scene (testers): fixed scales, labelled by scale (the launcher adds the size at the Advanced window where it has an output row). Names kept from before the
 # presets: a stored choice keeps working (ResPresets.current maps it to a preset where one matches)
 scene_scale	720p	0.6133	fixed	Fixed 0.6133

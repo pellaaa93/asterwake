@@ -5,7 +5,7 @@
 <p align="center">Switch 2 games, and a growing set of Switch 1 games, from your own dumps on Android.<br>
 Built and tested on the AYN Thor.</p>
 
-<p align="center"><b><a href="https://github.com/Link-248/asterwake/releases/tag/v1.1.0">Download Asterwake 1.1.0</a></b> ·
+<p align="center"><b><a href="https://github.com/Link-248/asterwake/releases/tag/v1.1.1">Download Asterwake 1.1.1</a></b> ·
 <a href="#install">Install</a> · <a href="../ASTERWAKE.md">Build</a> · <a href="https://github.com/Link-248/asterwake/releases">All releases</a></p>
 
 <p align="center"><a href="https://ko-fi.com/dare_dev"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Tip the developer on Ko-fi"></a><br>
@@ -131,7 +131,7 @@ such as the bundled Turnip) and your own dump of the game. We recommend at least
 Strong lowers texture detail and keeps the game's normal viewing distance. Support for 8 GB is experimental.
 We tested both memory limits by reserving RAM on a 16 GB Thor. Results on other devices may vary.
 
-1. Install the [Asterwake APK](https://github.com/Link-248/asterwake/releases/tag/v1.1.0).
+1. Install the [Asterwake APK](https://github.com/Link-248/asterwake/releases/tag/v1.1.1).
 2. Tap **Add game** and pick your game's file, or any file inside a dump folder to add that folder. For a folder the
    app needs All files access: it asks, or offers to copy the folder.
 3. Tap **Prepare**. The code step takes minutes; the shaders take longer. It runs in the background and can be paused;

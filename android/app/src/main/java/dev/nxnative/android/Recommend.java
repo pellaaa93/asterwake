@@ -27,6 +27,10 @@ final class Recommend {
     static final List<String> SETTINGS = Collections.unmodifiableList(Arrays.asList(RES_PRESET, DRIVER, UPSCALER, HOLD60, FPS_CAP, DRS, VEGETATION,
             KEEP_GPU_UP, PSO_ASYNC, PREDICT_PIPELINES, SKIP_LAYERS));
 
+    // Computed from the device's memory for profiles with ram_saver on, independent of GPU matching.
+    static final String RAM_SAVER = "ram_saver";
+    static final String[] RAM_LEVELS = {"off", "on", "strong"};
+
     /** The values, each list in the order of the launcher's own (Tx.arr(R.array.arr_upscaler_modes), Tx.arr(R.array.arr_dlss_modes), Prefs.DRS_NAMES, Prefs.FPS_CAPS, Prefs.PACE_CAPS): the index is the stored value */
     static final String[] UPSCALERS = {"nearest", "bilinear", "fsr1", "native", "sgsr1", "fsr4"};
     static final String[] DLSS_MODES = {"gsr2", "fsr1", "bilinear", "fsr3", "fsr4"};
@@ -222,6 +226,7 @@ final class Recommend {
             case UPSCALER: return Collections.singletonList(dlss ? "dlss_mode" : "ndsr_choice2");
             case HOLD60: return Collections.singletonList("hold60");
             case FPS_CAP: return Collections.singletonList("fps_cap");
+            case RAM_SAVER: return Arrays.asList("ram_saver_level", "ram_saver2");
             case DRS: return Collections.singletonList("drs2");
             case VEGETATION: return Arrays.asList("full_vegetation", "adv:DM_OOT_FOLIAGE_DISTANCE", "adv:DM_OOT_LOD_SCALE");
             case KEEP_GPU_UP: return Collections.singletonList("vk_adpf_span_any");
@@ -259,6 +264,10 @@ final class Recommend {
         }
         String source() { return Recommend.source(own, recommended); }
         boolean changed() { return Recommend.changed(own, value, recommended); }
+    }
+
+    static State ramSaver(int level, boolean own, int recommended) {
+        return new State(RAM_SAVER, "RAM saver", RAM_LEVELS[level], own, RAM_LEVELS[recommended]);
     }
 
     /** The log's line at a start: every recommended setting the game offers, with its value and where it comes from */

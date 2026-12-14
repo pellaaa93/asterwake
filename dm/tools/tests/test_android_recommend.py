@@ -78,6 +78,15 @@ class Wiring(unittest.TestCase):
         self.assertEqual(java_list(prefs, 'int\\[\\] FPS_CAPS'), ['0', '60', '30', '20', '15'])
         self.assertEqual(java_list(prefs, 'int\\[\\] PACE_CAPS'), ['0', '45', '40', '30', '20'])
 
+    def test_device_defaults(self):
+        prefs = (SRC / 'Prefs.java').read_text(encoding='utf-8')
+        self.assertIn('if (p.ramSaver)', prefs)
+        self.assertIn('Recommend.ramSaver(ramSaverLevel(c, titleId), ownRamSaver(c, titleId), ramSaverDefault(c, titleId))', prefs)
+        self.assertIn('paceLabel(titleId,', prefs.split('static String recName(')[1].split('static String recCardName(')[0])
+        driver = (SRC / 'GpuDriver.java').read_text(encoding='utf-8')
+        self.assertIn('ThorProfile.mainDefault()', driver.split('static void dialog(')[1])
+        self.assertNotIn('891.14', driver + (SRC / 'DriverFetch.java').read_text(encoding='utf-8'))
+
     def test_settings_and_start(self):
         prefs = (SRC / 'Prefs.java').read_text(encoding='utf-8')
         for getter in ('Recommend.VEGETATION), true)', 'Recommend.OPTION + env), false)', 'Recommend.HOLD60), false)', 'Recommend.SKIP_LAYERS), false)',
@@ -99,7 +108,7 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('Default · ', gs, 'rows show their value alone')
         self.assertNotIn('Recommended · ', gs)
         self.assertIn('Default (Settings: %1$s)', gs, "a list's first choice still says Default")
-        for s in ('RES_PRESET', 'DRIVER', 'UPSCALER', 'HOLD60', 'FPS_CAP', 'DRS', 'VEGETATION', 'SKIP_LAYERS'):
+        for s in ('RES_PRESET', 'DRIVER', 'UPSCALER', 'HOLD60', 'FPS_CAP', 'DRS', 'VEGETATION', 'SKIP_LAYERS', 'RAM_SAVER'):
             self.assertIn(f'track(recRows, Recommend.{s}, ', gs, f'{s}: its row carries the tag')
         for t in ('fullVegetation', 'skipLayers', 'hold60'): self.assertIn(f'Prefs.{t}(a, id, on); refresh[0].run();', gs, f'{t}: the tag follows a toggle')
         ui = (SRC / 'Ui.java').read_text(encoding='utf-8')

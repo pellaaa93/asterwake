@@ -42,17 +42,16 @@ final class DriverFetch {
         {"whitebelyash/freedreno_turnip-CI", "whitebelyash Turnip CI"},
         {"Weab-chan/freedreno_turnip-CI", "Weab-chan Freedreno CI"},
         {"crueter/GameHub-8Elite-Drivers", "GameHub Adreno 8xx"},
-        {"StevenMXZ/Adreno-Tools-Drivers", "StevenMXZ Qualcomm 891.14 (recommended) and Turnip"},
+        {"StevenMXZ/Adreno-Tools-Drivers", "StevenMXZ Qualcomm and Turnip"},
     };
 
     private static final long MAX_ZIP = 512L << 20;
     private static final Handler UI = new Handler(Looper.getMainLooper());
 
     static final class Asset {
-        final String repo, tag, name, url; final long size;
-        Asset(String repo, String tag, String name, String url, long size) { this.repo = repo; this.tag = tag; this.name = name; this.url = url; this.size = size; }
-        boolean recommended() { return repo.equals(GpuDriver.RECOMMENDED_REPO) && tag.equals(GpuDriver.RECOMMENDED_TAG); }
-        String label() { return (recommended() ? "(recommended) " : "") + tag + "\n  " + name + String.format(Locale.US, "  (%.1f MB)", size / 1048576.0); }
+        final String tag, name, url; final long size;
+        Asset(String tag, String name, String url, long size) { this.tag = tag; this.name = name; this.url = url; this.size = size; }
+        String label() { return tag + "\n  " + name + String.format(Locale.US, "  (%.1f MB)", size / 1048576.0); }
     }
 
     /** A message for the user, without a stack trace */
@@ -98,7 +97,7 @@ final class DriverFetch {
             for (int j = 0; j < as.length(); j++) {
                 JSONObject a = as.getJSONObject(j);
                 String n = a.optString("name", ""), url = a.optString("browser_download_url", "");
-                if (n.toLowerCase(Locale.ROOT).endsWith(".zip") && url.startsWith("https://")) out.add(new Asset(repo, tag, n, url, a.optLong("size", 0)));
+                if (n.toLowerCase(Locale.ROOT).endsWith(".zip") && url.startsWith("https://")) out.add(new Asset(tag, n, url, a.optLong("size", 0)));
             }
         }
         return out;
@@ -146,7 +145,6 @@ final class DriverFetch {
                 wait.dismiss();
                 if (fail != null) { Toast.makeText(a, repo + ": " + fail, Toast.LENGTH_LONG).show(); return; }
                 if (got.isEmpty()) { Toast.makeText(a, Tx.s(R.string.game_no_zip_assets, repo), Toast.LENGTH_LONG).show(); return; }
-                for (int k = 0; k < got.size(); k++) if (got.get(k).recommended()) { got.add(0, got.remove(k)); break; }   // the recommended build first
                 String[] labels = new String[got.size()];
                 for (int k = 0; k < got.size(); k++) labels[k] = got.get(k).label();
                 new PadFocus.Builder(a).setTitle(repo)

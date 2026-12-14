@@ -144,8 +144,13 @@ public final class RecommendJvmTest {
         check(Recommend.driver(oot, thorOld) == null, "Ocarina of Time: Qualcomm 0x802a4035 (Adreno 740): no system driver");
         Map<String, String> thorTurnip = Map.of("gpu.vendor", "0x5143", "gpu.device", "0x43050a01", "driver.id", "18");
         Map<String, String> thorSettings = Recommend.values(oot, thorTurnip);
-        check(thorSettings.entrySet().containsAll(Map.of("res_preset", "performance", "upscaler", "sgsr1", "fps_cap", "30", "vegetation", "on",
+        check(thorSettings.entrySet().containsAll(Map.of("res_preset", "performance", "upscaler", "sgsr1", "fps_cap", "60", "vegetation", "on",
                 "keep_gpu_up", "on", "pso_async", "on", "predict_pipelines", "on").entrySet()), "Ocarina of Time on Thor with Turnip: " + thorSettings);
+        check(Integer.valueOf(0).equals(Recommend.cap(thorSettings.get("fps_cap"), true)), "no host cap on Thor with Turnip");
+        check(Recommend.prefKeys(Recommend.RAM_SAVER, false).equals(List.of("ram_saver_level", "ram_saver2")), "reset current and legacy RAM saver choices");
+        check(Recommend.changedCount(List.of(Recommend.ramSaver(0, true, 2))) == 1, "a manual RAM saver change alone enables Use recommended");
+        check(!Recommend.ramSaver(1, true, 1).changed() && !Recommend.ramSaver(2, false, 2).changed(), "matching and automatic RAM saver levels");
+        check(Recommend.ramSaver(2, true, 0).recommended.equals("off"), "high-memory devices recommend Off");
         thorOld.put("driver.version", "0x80320040");
         check("system".equals(Recommend.driver(oot, thorOld)), "Ocarina of Time: Qualcomm 0x80320040: system driver");
         // top bit set: the compare is unsigned 32-bit, never a signed int

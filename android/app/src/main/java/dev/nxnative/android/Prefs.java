@@ -385,6 +385,7 @@ final class Prefs {
         if (steps(titleId)) out.add(state(Recommend.HOLD60, Recommend.onOff(hold60(c, titleId)), own(c, "hold60", titleId), r));
         boolean lim = limited(titleId);
         out.add(state(Recommend.FPS_CAP, Recommend.capName(lim ? paceCap(c, titleId) : fpsCap(c, titleId), lim), ownFpsCap(c, titleId), r));
+        if (p.ramSaver) out.add(Recommend.ramSaver(ramSaverLevel(c, titleId), ownRamSaver(c, titleId), ramSaverDefault(c, titleId)));
         if (drsGame(titleId)) out.add(state(Recommend.DRS, Recommend.DRS_VALUES[drs(c, titleId)], ownDrs(c, titleId), r));
         if (p.vegetationDetail) out.add(state(Recommend.VEGETATION, Recommend.onOff(fullVegetation(c, titleId)), own(c, "full_vegetation", titleId), r));
         out.add(state(Recommend.KEEP_GPU_UP, Recommend.onOff(keepGpuUp(c, titleId)), own(c, "vk_adpf_span_any", titleId), r));
@@ -405,7 +406,7 @@ final class Prefs {
     private static boolean own(Context c, String key, String titleId) { return of(c).contains(gameKey(key, titleId)); }
 
     /** The player picked Custom on the Recommended / Custom card of Game settings (kept per game, so it survives leaving the page, an app update and Prepare again: the card shows
-     *  Custom while the player's own values for settings that have no recommendation, such as RAM saver, stand); only Recommended (backToRecommended) and Reset to defaults clear it */
+     *  Custom while the player's own values for settings that have no recommendation stand); only Recommended (backToRecommended) and Reset to defaults clear it */
     static boolean customPicked(Context c, String titleId) { return of(c).getBoolean(gameKey("custom_card", titleId), false); }
     static void customPicked(Context c, String titleId, boolean on) { if (on) of(c).edit().putBoolean(gameKey("custom_card", titleId), true).commit(); else of(c).edit().remove(gameKey("custom_card", titleId)).commit(); }
 
@@ -426,6 +427,7 @@ final class Prefs {
             if (v.equals("system")) return "System";
             for (GpuDriver.Info i : GpuDriver.installed(c)) if (i.dir.getName().equals(v)) return i.label();
         }
+        if (setting.equals(Recommend.RAM_SAVER)) return ramSaverNames()[Recommend.index(Recommend.RAM_LEVELS, v)];
         if (v.equals("on") || v.equals("off")) return v.equals("on") ? "On" : "Off";
         if (setting.equals(Recommend.UPSCALER)) {
             boolean dl = dlssGame(titleId);
@@ -434,6 +436,7 @@ final class Prefs {
             return n.contains(" (") ? n.substring(0, n.indexOf(" (")) : n;
         }
         if (setting.equals(Recommend.DRS)) { int i = Recommend.index(Recommend.DRS_VALUES, v); return i < 0 ? v : DRS_NAMES[i]; }
+        if (setting.equals(Recommend.FPS_CAP) && limited(titleId)) return paceLabel(titleId, Recommend.cap(v, true));
         if (setting.equals(Recommend.FPS_CAP)) return v.equals("own") ? "the game's own" : v + " fps";
         return v;
     }
@@ -441,11 +444,12 @@ final class Prefs {
     /** A recommended value's name in the "Recommended for this phone" card, where it stands without its row: on / off and numbers say what they are ("Hold 60 off", "30 fps cap") */
     static String recCardName(Context c, String titleId, String setting, String v) {
         String n = recName(c, titleId, setting, v);
+        if (setting.equals(Recommend.RAM_SAVER)) return Tx.s(R.string.game_ram_saver) + " " + n;
         if (v.equals("on") || v.equals("off")) {
             String what = setting.equals(Recommend.HOLD60) ? "Hold 60" : setting.startsWith(Recommend.OPTION) ? optionLabel(titleId, setting) : Recommend.label(setting);
             return what + " " + v;
         }
-        if (setting.equals(Recommend.FPS_CAP)) return n + " cap";
+        if (setting.equals(Recommend.FPS_CAP)) return n.equals(Tx.s(R.string.game_uncapped)) ? n : n + " cap";
         if (setting.equals(Recommend.DRS)) return "Dynamic resolution " + n;
         return n;
     }

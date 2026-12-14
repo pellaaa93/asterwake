@@ -341,7 +341,7 @@ In the warmed Kokiri Forest view on an Odin 3 with Qualcomm 891.14, four alterna
 
 ## Asterwake on Adreno 740
 
-On the AYN Thor with Turnip, the recommended profile matches the tested main app. Performance sets a 960×540 scene and 1280×720 output with SGSR 1 and a 30 fps cap. Full vegetation uses the game's own foliage and model detail distances. Keep GPU clock up, Background pipelines and Predict unseen pipelines are enabled. The boot hold prepares the recorded pipelines before play.
+On the AYN Thor with Turnip, the recommended profile matches the tested main app. Performance sets a 960×540 scene and 1280×720 output with SGSR 1. Frame rate cap is **Uncapped**. The profile encodes this as `fps_cap=60`, which the launcher maps to `DM_FPS_LIMIT=0`. The game keeps its 60 fps frame-step target. Full vegetation uses the game's own foliage and model detail distances. Keep GPU clock up, Background pipelines and Predict unseen pipelines are enabled. The boot hold prepares the recorded pipelines before play.
 
 The Adreno 740 Turnip recommendation enables Faster shader memory reads (`DM_VK_RAWLOAD=1`). On the long Hyrule Field route with Turnip 944ddb8 and a warm cache, GPU median fell from 48.4 ms to 44.3–44.8 ms and p95 from 56.4 ms to 54.5–55.4 ms. Long displayed frame counts varied across the paired runs. The updated shader modules rebuild their driver pipelines on first launch. Subsequent preparation took about 3 seconds.
 

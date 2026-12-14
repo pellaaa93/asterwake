@@ -42,7 +42,7 @@ main/java/dev/nxnative/android/DriverFetch.java	Mr. Purple Turnip
 main/java/dev/nxnative/android/DriverFetch.java	whitebelyash Turnip CI
 main/java/dev/nxnative/android/DriverFetch.java	Weab-chan Freedreno CI
 main/java/dev/nxnative/android/DriverFetch.java	GameHub Adreno 8xx
-main/java/dev/nxnative/android/DriverFetch.java	StevenMXZ Qualcomm 891.14 (recommended) and Turnip
+main/java/dev/nxnative/android/DriverFetch.java	StevenMXZ Qualcomm and Turnip
 main/java/dev/nxnative/android/DriverFetch.java	GitHub rate limit, try again later
 main/java/dev/nxnative/android/DriverFetch.java	GitHub answered HTTP 
 main/java/dev/nxnative/android/DriverFetch.java	No network (cannot reach GitHub)
