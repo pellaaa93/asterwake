@@ -256,6 +256,7 @@ void vka_scratch_retire(uint64_t fence);            // everything handed out sin
 // be begun, the upload stops). vka_up_cur: after such a loop, the open batch when cb was a batch. vka_up_flush: the open batch to the queue (before every part or
 // submission the replay hands to the queue)
 extern _Thread_local int vka_scr_up;
+int vka_load_staging(void);   // Strong during area loads and the drain tail, safe outside the texture lock
 int vka_up_on(void);
 VkCommandBuffer vka_up_begin(void);
 void vka_up_end(void);
@@ -326,9 +327,10 @@ int vka_imem_own_pages(void);   // the driver made image memory of the app's own
 uint64_t vka_mem_total(void);   // MemTotal in bytes, read once; 0 = not known (vka_tex.c)
 typedef struct { uint32_t runs, type; uint64_t used, room; int spare; } vka_imem_blkinfo;
 int vka_imem_blk_info(const vka_imem *m, vka_imem_blkinfo *o);   // m's block: its images, used and free bytes, memory type, whether emptying it frees it (0: m is not in a block)
-uint64_t vka_imem_returns(uint64_t *packed);   // cumulative bytes returned in blocks, including those emptied by load moves (*packed)
+uint64_t vka_imem_returns(uint64_t *packed, uint64_t *idle);   // cumulative bytes returned in blocks, including those emptied by load moves (*packed) and idle moves (*idle)
 int vka_imem_plan(const vka_imem *const *src, vka_imem *dst, uint32_t runs);   // 1 reserved, 0 no fit, -1 unchanged failure or no longer a candidate
 int vka_imem_bind_move(VkImage img, const vka_imem *dst);
+enum { VKA_PACK_CANCEL, VKA_PACK_LOAD, VKA_PACK_IDLE };
 void vka_imem_finish(const vka_imem *src, const vka_imem *dst, uint32_t runs, int commit);
 uint64_t vka_imem_slack(void);   // bytes free in the blocks
 uint64_t vka_imem_spare_bytes(void);   // bytes of freed images' memory kept for the next ones

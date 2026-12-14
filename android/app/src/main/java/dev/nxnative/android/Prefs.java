@@ -657,7 +657,7 @@ final class Prefs {
      * compile in play. Lines in env.txt or the game's own lines win.
      */
     static boolean ramSaver(Context c, String titleId) { return ramSaverLevel(c, titleId) > 0; }
-    /** 0 Off, 1 On, 2 Strong (DM_VK_RAM_SAVER=2: also softest textures, shorter view distances in games that have them, fewer pipelines made ahead). "ram_saver_level"
+    /** 0 Off, 1 On, 2 Strong (DM_VK_RAM_SAVER=2: also softest textures, fewer pipelines made ahead). "ram_saver_level"
      *  holds the player's choice; an older stored switch ("ram_saver2") is On or Off as it was, never Strong. Never set: ramSaverDefault */
     static int ramSaverLevel(Context c, String titleId) {
         strongMoved(c, titleId);

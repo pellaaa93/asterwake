@@ -46,6 +46,10 @@ Shader updates can take a long time on a phone for games with many shaders (for 
 
 A game that asks for a shader your pack lacks gets it built on the phone while you play, with a **Building shaders (N)** label. See [Live shader building](Live-Shader-Building).
 
+## Launcher languages for 1.1.0
+
+Settings > Appearance > Language adds Brazilian Portuguese, Japanese, Russian, Indonesian and Vietnamese. All five are machine translations awaiting review.
+
 ## What is new in 0.3.50
 
 [Release notes](https://git.eden-emu.dev/moceure/BananaNative/releases/tag/v0.3.50). The first weekly release, a major update: install it over any earlier version or update in the app. Games, packs, saves and settings are kept. Shaders do not change; the app rewrites each game's code once in the background (**Ready · game code update ...** on the card; the game plays meanwhile).

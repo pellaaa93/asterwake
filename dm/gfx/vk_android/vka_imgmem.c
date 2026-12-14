@@ -1,18 +1,18 @@
-// Image memory: small images share 64 MiB blocks instead of a VkDeviceMemory each (android/PORTING.md, NVN → Vulkan replay, Textures).
+// Image memory: small images share blocks instead of a VkDeviceMemory each (android/PORTING.md, NVN → Vulkan replay, Textures).
 // Every image had a dedicated allocation of its own. Beside the placed pool segments (vka_mem.c) that runs into the device's maxMemoryAllocationCount: Mario Kart World's
 // image allocations all failed from about 2,300 images on (beside 1,732 segments, "-2; 262 MiB in images", small images too), and Donkey Kong Bananza keeps about 7,200.
-// The count problem is thousands of small images, so only an image under VKA_IMEM_MAX (4 MiB) whose memory requirements neither require nor prefer a dedicated allocation
+// The count problem is thousands of small images, so only an image smaller than its block and under VKA_IMEM_MAX (4 MiB) whose memory requirements neither require nor prefer a dedicated allocation
 // (VkMemoryDedicatedRequirements) takes space in a block of its memory type: exactly the 256-byte units its size needs, at its alignment, first fit (vka_extents.h). Larger
 // images, the ones the driver wants dedicated, every image with DM_VK_IMGMEM=0, and an image whose block could not be allocated keep a dedicated allocation as before.
 // Only optimal-tiling images live in the blocks, so bufferImageGranularity (which separates linear from optimal resources) does not apply between them.
 // Memory overhead: block space no image uses is committed memory too (the "free in blocks" of the stats line), which matters to a game near the low-memory killer (Donkey Kong
 // Bananza: 8.07 GB RSS, killed at about 9.2 GB); an earlier version rounded every image up to a power of two (a third more for mipped textures, up to half for 8-16 MiB ones).
 // Lifetime: as before, an image's memory is given back in img_destroy, which runs once the GPU is done with the image (vka_after), after vkDestroyImage. A block with no image
-// left is freed, except one empty block a memory type keeps for the next images. The 64 MiB vkAllocateMemory runs outside the lock (other threads' allocations and frees go on).
+// left is freed, except one empty block a memory type keeps for the next images. The block vkAllocateMemory runs outside the lock (other threads' allocations and frees go on).
 // Placement (2026-12-08): an image takes the fullest block it fits (DM_VK_IMGMEM_FIT=1). Newest block first, as before, spread each area's images over every block, so
 // one long-lived image kept each block and none was ever freed: Ocarina of Time's blocks only grew over a route (9 → 34, 0 freed), 650-1,100 MiB of them free space,
 // which pushed the host's heap into swap. Filling the fullest blocks first lets the blocks of an area's images drain and be freed once the area is left.
-// DM_VK_IMGMEM_BLOCK_MB (restart): the block size, 8 to 64 MiB (a power of two; default 64, or 8 with RAM saver on): a smaller block empties sooner, at more allocations
+// DM_VK_IMGMEM_BLOCK_MB (restart): the block size, 4 to 64 MiB (powers of two, see vksp_block_default): a smaller block empties sooner, at more allocations
 // Two block lists (2026-12-11, DM_VK_IMGMEM_SPLIT, live; default: with RAM saver on): a block holds either images made from the game's storage (textures, which an area change
 // lets go together) or images whose content is the GPU's (render targets, which the game keeps for as long as it likes), never both, so one kept target no longer holds a
 // block of textures that have gone. An empty block serves either. No allocation more: the same blocks, the same sizes (an allocation costs by its size, 0.65-0.72 ms a MiB
@@ -21,6 +21,7 @@
 // Large never-written GPU-content images instead alias one zeroed allocation per create info (vka_imem_bind_zero; vka_tex.c "Zero-shared images")
 #if defined(__ANDROID__)
 #include "vka.h"
+#include <math.h>
 #include "vka_extents.h"
 #include "vka_imgspare.h"
 #include "vka_lowram.h"
@@ -31,18 +32,21 @@
 static uint64_t g_block;   // the block size in bytes (block_bytes; read once)
 static uint64_t block_bytes(void) {
     uint64_t b = __atomic_load_n(&g_block, __ATOMIC_RELAXED);
-    if (!b) { int mb = VKA_ENV("DM_VK_IMGMEM_BLOCK_MB", VKA_ENV("DM_VK_RAM_SAVER", 0) > 0 ? 8 : 64); b = (uint64_t)(mb >= 8 && mb <= 64 && !(mb & (mb - 1)) ? mb : 64) << 20; __atomic_store_n(&g_block, b, __ATOMIC_RELAXED); }
+    if (!b) {
+        int mb = vksp_block_default(VKA_ENV("DM_VK_RAM_SAVER", 0), V.props.limits.maxMemoryAllocationCount);
+        b = vksp_block_bytes(VKA_ENV("DM_VK_IMGMEM_BLOCK_MB", mb));
+        __atomic_store_n(&g_block, b, __ATOMIC_RELAXED);
+    }
     return b;
 }
 #define BLOCK block_bytes()
-#define VKA_IMEM_MAX (4ull << 20)            // images of at least 4 MiB keep their own allocation
 typedef struct iblock { struct iblock *next; VkDeviceMemory dm; uint32_t type, runs; int kind, draining; uint64_t failed; vke_list free; } iblock;   // runs: the images in it; kind: vksp_blk_takes
 static iblock *g_blocks[VK_MAX_MEMORY_TYPES];
 static uint64_t g_layout[VK_MAX_MEMORY_TYPES];   // changes to committed runs only, under g_imu
 static pthread_mutex_t g_imu = PTHREAD_MUTEX_INITIALIZER;
 // Stats (under g_imu): blocks, images in blocks (count, units' bytes, the images' own sizes), dedicated allocations (count, bytes), blocks freed, block allocations that failed
-static struct { uint64_t blocks, runs, run_bytes, req_bytes, ded, ded_bytes, freed, fail, returned, packed; } S;
-// Allocations made since start (the long-frame line, vka_imem_made): dedicated ones (count, bytes, vkAllocateMemory time) and 64 MiB blocks (count, time)
+static struct { uint64_t blocks, runs, run_bytes, req_bytes, ded, ded_bytes, freed, fail, returned, packed, idle; } S;
+// Allocations made since start (the long-frame line, vka_imem_made): dedicated ones (count, bytes, vkAllocateMemory time) and shared blocks (count, time)
 static _Atomic uint64_t g_ded_n, g_ded_b, g_ded_ns, g_blk_n, g_blk_ns;
 void vka_imem_made(uint64_t out[5]) {
     out[0] = atomic_load_explicit(&g_ded_n, memory_order_relaxed); out[1] = atomic_load_explicit(&g_ded_b, memory_order_relaxed); out[2] = atomic_load_explicit(&g_ded_ns, memory_order_relaxed);
@@ -60,7 +64,7 @@ static int wants_dedicated(VkImage img) {   // the driver requires or prefers a 
 }
 // Shared memory for the image (it fits a block): 1, or 0 (a dedicated allocation)
 static int sharable(VkImage img, uint32_t type, const VkMemoryRequirements *mr) {
-    if (!VKA_ENV("DM_VK_IMGMEM", 1) || mr->size >= VKA_IMEM_MAX || mr->alignment > VKA_IMEM_MAX || type >= VK_MAX_MEMORY_TYPES || BLOCK > V.max_alloc) return 0;
+    if (!VKA_ENV("DM_VK_IMGMEM", 1) || !vksp_block_fits(mr->size, mr->alignment, BLOCK) || type >= VK_MAX_MEMORY_TYPES || BLOCK > V.max_alloc) return 0;
     return !wants_dedicated(img);
 }
 // With RAM saver on a 12 GB device, the bundled driver (android/tools/thor-turnip/anon-pages.patch) makes image memory of the app's own pages: a 12 GB Snapdragon 8 Gen 2 keeps 4 GB
@@ -89,14 +93,24 @@ static uint64_t spare_cap_of(uint64_t size) {   // the most its list keeps (0: n
     int big = vksp_class(size, VKA_IMEM_MAX, SPARE_MIN), mb = big > 0 ? VKA_ENV("DM_VK_IMG_SPARE_MB", 320) : big == 0 ? VKA_ENV("DM_VK_IMG_SPARE_SMALL_MB", 96) : 0;
     return (uint64_t)(mb > 0 ? mb : 0) << 20;
 }
-static vksp_ent spare_old(vksp_tab *s, uint64_t age_ns) { pthread_mutex_lock(&g_imu); vksp_ent e = vksp_old(s, now_ns(), age_ns); pthread_mutex_unlock(&g_imu); return e; }
-static int spare_free_tab(vksp_tab *s, uint64_t age_ns) {   // the spares kept for age_ns or longer, freed: how many
-    int n = 0;
-    for (vksp_ent e; (e = spare_old(s, age_ns)).mem; n++) vk.vkFreeMemory(V.dev, (VkDeviceMemory)(uintptr_t)e.mem, NULL);
-    return n;
+static uint64_t spare_age(const vksp_tab *s, int drop) {
+    if (drop) return 0;
+    if (s == &g_sp) return (uint64_t)VKA_ENV("DM_VK_IMG_SPARE_S", 30) * 1000000000ull;
+    double age = VKA_ENVF("DM_VK_IMG_SPARE_SMALL_S", NAN);
+    return (uint64_t)(isnan(age) ? (vka_load_staging() ? 0 : 10) : (int)age) * 1000000000ull;
 }
-static uint64_t spare_age(const vksp_tab *s, int drop) { return drop ? 0 : (uint64_t)(s == &g_sp ? VKA_ENV("DM_VK_IMG_SPARE_S", 30) : VKA_ENV("DM_VK_IMG_SPARE_SMALL_S", 10)) * 1000000000ull; }
-static int spare_free(int drop) { return spare_free_tab(&g_sp, spare_age(&g_sp, drop)) + spare_free_tab(&g_sps, spare_age(&g_sps, drop)); }   // drop: all of both lists
+static int spare_free_tab(vksp_tab *s, int drop) {
+    for (int n = 0; ; n++) {
+        pthread_mutex_lock(&g_imu);
+        // A slow free can straddle the end of a load. Recheck before taking the next entry.
+        uint64_t age = spare_age(s, drop);
+        vksp_ent e = vksp_old(s, now_ns(), age);
+        pthread_mutex_unlock(&g_imu);
+        if (!e.mem) return n;
+        vk.vkFreeMemory(V.dev, (VkDeviceMemory)(uintptr_t)e.mem, NULL);
+    }
+}
+static int spare_free(int drop) { return spare_free_tab(&g_sp, drop) + spare_free_tab(&g_sps, drop); }
 static _Atomic int g_sp_freeing;
 static void *spare_free_main(void *drop) { spare_free(drop != NULL); atomic_store(&g_sp_freeing, 0); return NULL; }
 // Called at each prune. drop: the system is short of memory. Freed on a thread of its own: giving back hundreds of MiB takes tens of ms
@@ -174,7 +188,7 @@ static int place(const iblock *src, uint32_t type, int kind, uint32_t n, uint32_
     static int fit = -1;
     if (fit < 0) fit = VKA_ENV("DM_VK_IMGMEM_FIT", 1);
     if (!fit && !src) { for (iblock *b = g_blocks[type]; b; b = b->next) if (!avoided(b) && vksp_blk_takes(b->kind, vke_empty(&b->free), kind) && take(b, kind, n, al, mr, m)) return 1; return 0; }
-    enum { MAXB = 1024 }; iblock *o[MAXB]; int k = 0;   // ponytail: past 1,024 blocks with room the rest are not tried (16 GB of 16 MiB blocks; a new block instead)
+    enum { MAXB = 1024 }; iblock *o[MAXB]; int k = 0;   // ponytail: past 1,024 blocks with room the rest are not tried (a new block instead)
     for (iblock *b = g_blocks[type]; b && k < MAXB; b = b->next) if ((!src || b->free.used >= src->free.used) && b->free.units - b->free.used >= n && !avoided(b) && vksp_blk_takes(b->kind, vke_empty(&b->free), kind)) o[k++] = b;
     qsort(o, (size_t)k, sizeof *o, by_used);
     for (int i = 0; i < k; i++) if (take(o[i], kind, n, al, mr, m)) return 1;
@@ -264,16 +278,18 @@ void vka_imem_zowned(void) { pthread_mutex_lock(&g_imu); vkz_note_own(&Z); pthre
 static void block_release(iblock *b) {
     vk.vkFreeMemory(V.dev, b->dm, NULL);
     pthread_mutex_lock(&g_imu);
-    if (b->draining) S.packed += BLOCK;
+    if (b->draining == VKA_PACK_IDLE) S.idle += BLOCK;
+    else if (b->draining) S.packed += BLOCK;
     S.returned += BLOCK;
     pthread_mutex_unlock(&g_imu);
     vke_fini(&b->free);
     free(b);
 }
-uint64_t vka_imem_returns(uint64_t *packed) {
+uint64_t vka_imem_returns(uint64_t *packed, uint64_t *idle) {
     pthread_mutex_lock(&g_imu);
     uint64_t returned = S.returned;
-    *packed = S.packed;
+    if (packed) *packed = S.packed;
+    if (idle) *idle = S.idle;
     pthread_mutex_unlock(&g_imu);
     return returned;
 }
@@ -323,7 +339,7 @@ int vka_imem_plan(const vka_imem *const *src, vka_imem *dst, uint32_t runs) {
 void vka_imem_finish(const vka_imem *src, const vka_imem *dst, uint32_t runs, int commit) {
     iblock *b = src->blk, *gone = NULL;
     pthread_mutex_lock(&g_imu);
-    if (commit) g_layout[b->type]++;
+    if (commit) { b->draining = commit; g_layout[b->type]++; }
     else {
         // Another thread may have retired the destination's last other image.
         while (runs) {

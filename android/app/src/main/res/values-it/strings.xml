@@ -385,7 +385,7 @@
     <string name="game_ram_saver_off">Disattivato</string>
     <string name="game_ram_saver_on">Attivato</string>
     <string name="game_ram_saver_strong">Forte</string>
-    <string name="game_ram_saver_note">Attivato tiene il gioco sotto circa il 70 % della RAM del telefono, caricando le texture più spesso. Forte è per i telefoni con 8 GB: in più, le texture più morbide, distanza visiva più corta in alcuni giochi e meno pipeline preparate in anticipo</string>
+    <string name="game_ram_saver_note">Attivato tiene il gioco sotto circa il 70 % della RAM del telefono, caricando le texture più spesso. Forte è per i telefoni con 8 GB: in più, le texture più morbide e meno pipeline preparate in anticipo</string>
     <string name="game_recommended_for_this_phone">Consigliato per questo telefono</string>
     <string name="game_remove_picked">Rimuovi selezionati…</string>
     <string name="game_remove_ticked">Rimuovi spuntati</string>

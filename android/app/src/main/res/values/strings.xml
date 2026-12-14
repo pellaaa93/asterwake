@@ -401,7 +401,7 @@
     <string name="game_ram_saver_off">Off</string>
     <string name="game_ram_saver_on">On</string>
     <string name="game_ram_saver_strong">Strong</string>
-    <string name="game_ram_saver_note">On keeps the game under about 70 % of the phone\'s RAM, at the cost of more texture loading. Strong is for phones with 8 GB: also the softest textures, a shorter view distance in some games and fewer pipelines prepared ahead</string>
+    <string name="game_ram_saver_note">On keeps the game under about 70 % of the phone\'s RAM, at the cost of more texture loading. Strong is for phones with 8 GB: also the softest textures and fewer pipelines prepared ahead</string>
     <string name="game_recommended_for_this_phone">Recommended for this phone</string>
     <string name="game_remove_picked">Remove picked…</string>
     <string name="game_remove_ticked">Remove ticked</string>

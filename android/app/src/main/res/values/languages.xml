@@ -13,4 +13,9 @@
     <string name="lang_uk" translatable="false">Українська</string>
     <string name="lang_de" translatable="false">Deutsch</string>
     <string name="lang_it" translatable="false">Italiano</string>
+    <string name="lang_pt_br" translatable="false">Português (Brasil)</string>
+    <string name="lang_ja" translatable="false">日本語</string>
+    <string name="lang_ru" translatable="false">Русский</string>
+    <string name="lang_id" translatable="false">Bahasa Indonesia</string>
+    <string name="lang_vi" translatable="false">Tiếng Việt</string>
 </resources>

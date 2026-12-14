@@ -384,7 +384,7 @@
     <string name="game_ram_saver_off">Aus</string>
     <string name="game_ram_saver_on">An</string>
     <string name="game_ram_saver_strong">Stark</string>
-    <string name="game_ram_saver_note">An hält das Spiel unter etwa 70 % des Arbeitsspeichers, dafür werden Texturen öfter geladen. Stark ist für Geräte mit 8 GB: zusätzlich die weichsten Texturen, in manchen Spielen kürzere Sichtweite und weniger vorab vorbereitete Pipelines</string>
+    <string name="game_ram_saver_note">An hält das Spiel unter etwa 70 % des Arbeitsspeichers, dafür werden Texturen öfter geladen. Stark ist für Geräte mit 8 GB: zusätzlich die weichsten Texturen und weniger vorab vorbereitete Pipelines</string>
     <string name="game_recommended_for_this_phone">Empfohlen für dieses Handy</string>
     <string name="game_remove_picked">Ausgewählte entfernen…</string>
     <string name="game_remove_ticked">Markierte entfernen</string>

@@ -388,7 +388,7 @@
     <string name="game_ram_saver_off">إيقاف</string>
     <string name="game_ram_saver_on">تشغيل</string>
     <string name="game_ram_saver_strong">قوي</string>
-    <string name="game_ram_saver_note">«تشغيل» يُبقي اللعبة تحت نحو 70 % من ذاكرة الهاتف مقابل تحميل الخامات مرات أكثر. «قوي» للهواتف ذات 8 غيغابايت: يضيف أنعم الخامات ومسافة رؤية أقصر في بعض الألعاب وعددًا أقل من خطوط الرسم المجهزة مسبقًا</string>
+    <string name="game_ram_saver_note">«تشغيل» يُبقي اللعبة تحت نحو 70 % من ذاكرة الهاتف مقابل تحميل الخامات مرات أكثر. «قوي» للهواتف ذات 8 غيغابايت: يضيف أنعم الخامات وعددًا أقل من خطوط الرسم المجهزة مسبقًا</string>
     <string name="game_recommended_for_this_phone">موصى به لهذا الهاتف</string>
     <string name="game_remove_picked">إزالة المحدد…</string>
     <string name="game_remove_ticked">إزالة المعلَّم</string>

@@ -33,6 +33,14 @@ static void spares(void) {
 }
 
 int main(void) {
+    const uint64_t mb = 1u << 20;
+    CHECK(vksp_block_default(0, UINT32_MAX) == 64 && vksp_block_default(1, UINT32_MAX) == 8, "Off and On keep their block sizes");
+    CHECK(vksp_block_default(2, 4096) == 8 && vksp_block_default(2, UINT32_MAX) == 4, "Strong uses smaller blocks only with allocation headroom");
+    CHECK(vksp_block_bytes(2) == 64 * mb && vksp_block_bytes(4) == 4 * mb && vksp_block_bytes(8) == 8 * mb
+          && vksp_block_bytes(32) == 32 * mb && vksp_block_bytes(3) == 64 * mb && vksp_block_bytes(-1) == 64 * mb, "valid sizes and invalid override");
+    CHECK(vksp_block_fits(4 * mb - 1, 4096, 4 * mb) && !vksp_block_fits(4 * mb, 4096, 4 * mb), "4 MiB boundary");
+    CHECK(vksp_block_fits(3 * mb, 4 * mb, 8 * mb) && !vksp_block_fits(4 * mb, 4096, 8 * mb)
+          && !vksp_block_fits(3 * mb, 8 * mb, 64 * mb), "unchanged large-block rules");
     spares();
     // Two block lists (vksp_blk_takes): a block of textures takes no target and the reverse, an empty block either, and with the lists not apart (-1) every block takes all
     CHECK(vksp_blk_takes(0, 0, 0) && vksp_blk_takes(1, 0, 1) && !vksp_blk_takes(0, 0, 1) && !vksp_blk_takes(1, 0, 0), "a block keeps its kind");

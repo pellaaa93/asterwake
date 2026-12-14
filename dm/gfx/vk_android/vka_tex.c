@@ -345,7 +345,9 @@ static int zomb_keep_locked(vka_img *im) {
 // DM_VK_IMG_PARK_DRAWN_ONCE (live, default 1): a parked GPU-written image the game read long after it drew it (vktl_park_keep) stays parked until a new image is made over its
 // storage or its pool goes, not DM_VK_IMG_PARK frames (vktl_park_expired), and the PARK_N entries (the cap on the others) do not refuse it; 0 = every one expires, as before
 enum { PARK_N = 256 };
-static struct park_ent { vka_img *im; uint64_t frame, stamp; int keep, prot; } *g_park;   // prot, stamp: a drawn-once one's storage protected once it was parked DM_VK_IMG_PARK frames (park_expire, park_cpu_wrote)
+static struct park_ent { vka_img *im; uint64_t frame, stamp, sample; int keep, prot, sampled; } *g_park;   // keep: 1 read after drawing (vktl_park_keep), 2 drawn once and small (vktl_park_keep_once)
+static uint64_t g_park_pressure;   // extra keeps already replaced in storage, released first by Strong
+static uint64_t g_park_once_bytes;   // the bytes of the keep 2 entries (under g_tmu)   // prot, stamp: a drawn-once one's storage protected once it was parked DM_VK_IMG_PARK frames (park_expire, park_cpu_wrote)
 static int g_npark, g_parkcap, g_npark_keep, g_park_ok; static uint64_t g_park_n, g_park_revived, g_park_expired, g_park_reused, g_park_stale, g_unused_n;   // (under g_tmu)
 static uint64_t g_sup_n, g_sup_b;   // DM_VK_IMG_SUPERSEDE: GPU-written images let go as overwritten, and their bytes (under g_tmu)
 static vktl_gone g_sup_gone[VKTL_GONE_N]; static int g_sup_regret;   // their textures, and how many were sampled again before the game drew them (under g_tmu)
@@ -534,14 +536,21 @@ static void sup_log_again(const vka_img *im) {
 }
 static int supersede_on(void) { return VKA_ENV("DM_VK_IMG_SUPERSEDE", VKA_ENV("DM_VK_RAM_SAVER", 0) > 0) != 0; }
 static int park_frames(void) { int n = VKA_ENV("DM_VK_IMG_PARK", 0); return n > 0 ? n : 0; }
-static int park_drawn_once(const vka_img *im) {   // its content is nowhere else and the game went on reading it after drawing it (vktl_park_keep)
-    return VKA_ENV("DM_VK_IMG_PARK_DRAWN_ONCE", 1) && im->gpu_owned && im->mem && vktl_park_keep(im->last_frame, im->wr_frame, VKTL_KEEP_FRAMES);
+static int park_once_mb(void) { return vktl_park_once_mb(VKA_ENV("DM_VK_RAM_SAVER", 0), VKA_ENV("DM_VK_IMG_PARK_ONCE_MB", 16)); }
+// Its content is nowhere else: 1 = the game went on reading it after drawing it (vktl_park_keep), 2 = drawn once and small, kept within DM_VK_IMG_PARK_ONCE_MB (live, default 16;
+// vktl_park_keep_once: Ocarina's far terrain maps, painted at the area load and drawn with later), 0 = it expires after DM_VK_IMG_PARK frames
+static int park_drawn_once(const vka_img *im) {
+    if (!VKA_ENV("DM_VK_IMG_PARK_DRAWN_ONCE", 1) || !im->gpu_owned || !im->mem) return 0;
+    if (vktl_park_keep(im->last_frame, im->wr_frame, VKTL_KEEP_FRAMES)) return 1;
+    return vktl_park_keep_once(im->wr_frame, im->wr_run, im->bytes, g_park_once_bytes, park_once_mb() * VKTL_MIB) ? 2 : 0;
 }
 static int park_add(vka_img *im) {
     int keep = park_drawn_once(im);
     if (!keep && g_npark - g_npark_keep >= PARK_N) return 0;
     if (g_npark == g_parkcap) { int n = g_parkcap ? g_parkcap * 2 : PARK_N; struct park_ent *a = realloc(g_park, (size_t)n * sizeof *a); if (!a) return 0; g_park = a; g_parkcap = n; }
-    g_park[g_npark++] = (struct park_ent){im, vka_frame(), 0, keep, 0}; g_npark_keep += keep; g_park_n++; return 1;
+    g_park[g_npark++] = (struct park_ent){.im = im, .frame = vka_frame(), .keep = keep}; g_npark_keep += !!keep; g_park_n++;
+    if (keep == 2) g_park_once_bytes += im->bytes;
+    return 1;
 }
 static int mem_any_mapped(const uint8_t *c, const tex_t *t);
 // Whether a kept parked image (vktl_park_keep) must not be taken again by a new texture t of its storage and shape: parked longer than DM_VK_IMG_PARK frames (the window every parked image
@@ -555,7 +564,7 @@ static int park_cpu_wrote(const vka_img *im, const tex_t *t) {
     }
     return 0;
 }
-static void park_take(int i) { g_npark_keep -= g_park[i].keep; g_park[i] = g_park[--g_npark]; }   // entry i leaves the list (the last entry takes its slot)
+static void park_take(int i) { g_npark_keep -= !!g_park[i].keep; if (g_park[i].keep == 2) g_park_once_bytes -= g_park[i].im->bytes; g_park[i] = g_park[--g_npark]; }   // entry i leaves the list (the last entry takes its slot)
 static int park_del(vka_img *im) { for (int i = 0; i < g_npark; i++) if (g_park[i].im == im) { park_take(i); return 1; } return 0; }
 static void unref_locked(vka_img *im);
 static int park_drop_locked(vka_img *im) {   // a parked image goes now (evicted, its pool dropped, or expired); 0 = not parked
@@ -598,6 +607,18 @@ static void park_reused_locked(const uint8_t *mem, uint64_t size) {
         if (g_park[i].keep && vktl_ranges_overlap((uintptr_t)im->mem, im->L.size, (uintptr_t)mem, size) && park_drop_locked(im)) g_park_reused++;
     }
 }
+// Take only an extra keep a new texture would already refuse. A clean or all-zero slot still needs the painted copy.
+static int park_once_stale(const vka_img *im, uint64_t cur, int pf) {
+    for (int i = 0; i < g_npark; i++) if (g_park[i].im == im) {
+        const struct park_ent *e = &g_park[i];
+        if (e->keep != 2 || !vktl_park_expired(cur, e->frame, pf, 0)) return 0;
+        // A neighbouring write also dirties a page. Require a tracked slot and a changed, nonzero word inside this image.
+        if (!e->sampled || !nvn_dirty_since(im->mem, im->L.size, e->stamp) || !nvn_dirty_span(im->mem, im->L.size)) return 0;
+        uint64_t now;
+        return !dm_guest_read_mapped(&now, (uintptr_t)im->mem, sizeof now) && now && now != e->sample;
+    }
+    return 0;
+}
 static void park_expire(uint64_t cur) {   // caller holds g_tmu: parked images past DM_VK_IMG_PARK frames (all of them once it is 0) go
     int pf = park_frames();
     for (int i = g_npark - 1; i >= 0; i--) {   // (from the end: park_drop_locked swaps the last entry, one already seen, into its slot)
@@ -605,7 +626,11 @@ static void park_expire(uint64_t cur) {   // caller holds g_tmu: parked images p
         if (im->refs) { park_take(i); g_park_revived++; continue; }   // (taken by another path: no longer parked)
         struct park_ent *e = &g_park[i];
         if (vktl_park_expired(cur, e->frame, pf, e->keep && VKA_ENV("DM_VK_IMG_PARK_DRAWN_ONCE", 1))) { park_drop_locked(im); continue; }   // (the switch turned off: they expire too)
-        if (e->keep && !e->prot && vktl_park_expired(cur, e->frame, pf, 0)) { e->stamp = nvn_dirty_now(); nvn_dirty_protect(im->mem, im->L.size); e->prot = 1; }   // (kept past the window: a CPU write from now on shows, park_cpu_wrote)
+        if (e->keep && !e->prot && vktl_park_expired(cur, e->frame, pf, 0)) {
+            e->stamp = nvn_dirty_now(); nvn_dirty_protect(im->mem, im->L.size); e->prot = 1;
+            if (e->keep == 2 && VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2 && im->L.size >= sizeof e->sample && nvn_dirty_span(im->mem, im->L.size))
+                e->sampled = !dm_guest_read_mapped(&e->sample, (uintptr_t)im->mem, sizeof e->sample);
+        }
     }
 }
 
@@ -2260,6 +2285,22 @@ void vka_tex_soft_stats(char *b, size_t n) { pthread_mutex_lock(&g_tmu); soft_li
 // 3.9 GB on a 12 GB device) this says which lever helps - smaller texture assets (soft textures, compressed or resized), render targets (resolution), or images kept by a rule
 static int g_psi_shrink;    // the pressure policy is pressed past its shrink mark, or MemAvailable under DM_VK_IMG_GPU_AVAIL_MB, at the last update: GPU-written images may go too (vktl_gpu_gate, vktl_evictable)
 static uint64_t g_load_end_ns;
+// Uploads and the spare worker run without g_tmu. Publish only the deadline, never the cache state.
+static _Atomic uint64_t g_stage_until;
+// Use the same low working set as load eviction, but react after one batch of new images.
+// This only controls temporary memory. Eviction of live images still needs the full load test.
+static void stage_update(const vktl_load *l, uint64_t made, uint64_t now) {
+    uint64_t until = atomic_load_explicit(&g_stage_until, memory_order_relaxed);
+    if (l->on || (l->frame && made - l->made >= 16 * VKTL_MIB)) until = UINT64_MAX;
+    else if (until == UINT64_MAX) until = now + VKTL_LOAD_TAIL_NS;
+    else if (until <= now) until = 0;
+    atomic_store_explicit(&g_stage_until, until, memory_order_relaxed);
+}
+int vka_load_staging(void) {
+    uint64_t until = atomic_load_explicit(&g_stage_until, memory_order_relaxed);
+    return until && vktl_load_stage(VKA_ENV("DM_VK_RAM_SAVER", 0), VKA_ENV("DM_VK_IMG_LOAD_STAGE", 1),
+                                    until, until == UINT64_MAX ? 0 : now_ns());
+}
 static vktl_load g_img_load;   // a loading screen (vktl_load_update), as of the last limit update
 static int g_img_pinned;    // DM_VK_IMG_LIMIT_MB is set: the pinned limit replaces the policy's rule, its working set and its guard (vktl_ws_active)
 // The texture cache's switches (vka_texlimit.h): DM_VK_IMG_RESERVE_MB picks the RAM reserve's rule, DM_VK_IMG_PSI the pressure policy, and the three marks its thresholds
@@ -2355,11 +2396,11 @@ void vka_tex_kind_log(void) {
              (int)g[t].im->f.vk, g[t].b / 1048576.0, (unsigned long long)g[t].lo, (unsigned long long)g[t].hi);
     }
     uint64_t keep_bytes = 0; for (int i = 0; i < g_npark; i++) if (g_park[i].keep) keep_bytes += g_park[i].im->bytes;
-    VLOG("ctl: parked images (DM_VK_IMG_PARK %d frames): %d now (%d kept until their storage is reused, %.1f MiB: DM_VK_IMG_PARK_DRAWN_ONCE %d), %llu parked, %llu taken again, %llu let go (%llu for a new image over their storage, %llu as the CPU wrote theirs), %llu unused ones the CPU wrote let go; "
-         "GPU-written images overwritten since their last use let go (DM_VK_IMG_SUPERSEDE %d): %llu, %.0f MiB",
-         park_frames(), g_npark, g_npark_keep, keep_bytes / 1048576.0, VKA_ENV("DM_VK_IMG_PARK_DRAWN_ONCE", 1), (unsigned long long)g_park_n, (unsigned long long)g_park_revived,
+    VLOG("ctl: parked images (DM_VK_IMG_PARK %d frames): %d now (%d kept until their storage is reused, %.1f MiB: DM_VK_IMG_PARK_DRAWN_ONCE %d; drawn once %.1f/%d MiB), %llu parked, %llu taken again, %llu let go (%llu for a new image over their storage, %llu as the CPU wrote theirs), %llu unused ones the CPU wrote let go; "
+         "GPU-written images overwritten since their last use let go (DM_VK_IMG_SUPERSEDE %d): %llu, %.0f MiB, Strong park drops %llu",
+         park_frames(), g_npark, g_npark_keep, keep_bytes / 1048576.0, VKA_ENV("DM_VK_IMG_PARK_DRAWN_ONCE", 1), g_park_once_bytes / 1048576.0, park_once_mb(), (unsigned long long)g_park_n, (unsigned long long)g_park_revived,
          (unsigned long long)g_park_expired, (unsigned long long)g_park_reused, (unsigned long long)g_park_stale, (unsigned long long)g_unused_n, supersede_on(),
-         (unsigned long long)g_sup_n, g_sup_b / 1048576.0);
+         (unsigned long long)g_sup_n, g_sup_b / 1048576.0, (unsigned long long)g_park_pressure);
     pthread_mutex_unlock(&g_tmu);
     vka_sup_report();
     made_log();
@@ -2793,6 +2834,7 @@ static void img_limit_update(uint64_t cur_frame, vktl_cfg cfg) {   // caller hol
     }
     if (env <= 0 || saver) in.ws_bytes = img_ws_bytes(cur_frame);
     int loaded = g_img_load.on, load = vktl_load_update(&g_img_load, env <= 0 && saver && VKA_ENV("DM_VK_IMG_LOAD_DROP", 1), cur_frame, imgs, in.ws_bytes, g_img_made_b);
+    stage_update(&g_img_load, g_img_made_b, saver ? tnow : now_ns());
     int tight = vklr_tight(cfg.saver, g_img_tight, in.mem_avail);
     if (tight != g_img_tight) {
         static _Atomic int nt; g_img_tight = tight;
@@ -2823,6 +2865,8 @@ static void img_limit_update(uint64_t cur_frame, vktl_cfg cfg) {   // caller hol
         if (load && VKA_ENV("DM_VK_ATLAS_OBSERVE", 0)) atlas_start(g_img_load.frame);
         if (load) { eb = g_img_evict_b; g_load_end_ns = 0; }
         else g_load_end_ns = now_ns();
+        if (atomic_load(&n) < 64 && vka_load_staging())
+            VLOGQ(tex, "Strong load staging: %s, %.1f MiB in image spares", load ? "start" : "tail", vka_imem_spare_bytes() / 1048576.0);
         if (atomic_fetch_add(&n, 1) < 64) VLOGQ(tex, "image cache: %s (images %.0f MiB, working set %.0f MiB, %.0f MiB evicted meanwhile)", load ? "an area loads, the last one's images go (DM_VK_IMG_LOAD_DROP)" : "the area is loaded",
                                                 imgs / 1048576.0, in.ws_bytes / 1048576.0, load ? 0.0 : (g_img_evict_b - eb) / 1048576.0);
     }
@@ -2882,7 +2926,7 @@ static void img_limit_update(uint64_t cur_frame, vktl_cfg cfg) {   // caller hol
     }
     img_diag(&in, lim, imgs, &cfg, pressed);
 }
-typedef struct { vka_img *im; uint64_t last; uint8_t gpu, base, saver; } prune_ent;
+typedef struct { vka_img *im; uint64_t last; int8_t gpu; uint8_t base, saver; } prune_ent;
 // DM_VK_IMG_DIAG: the bytes each rule kept from the last prune pass (first rule that applies), by frames since the image was drawn: 0-8, 9-29, 30-119, 120 or more
 enum { PB_SLOT, PB_PARENT, PB_WINDOW, PB_GPU, PB_USE, PB_LEFT, PB_N };
 static int64_t g_pblk[PB_N][4];
@@ -3166,12 +3210,13 @@ static VkResult image_create_view(const vka_img *im, VkFormat fmt, VkImageViewTy
 typedef struct { const void *blk; vka_img *im; uint8_t cls; } drain_ent;   // cls: 0 may go, 1 in use, held or read through the pool, 2 GPU-written, 3 to be moved
 typedef struct { int at, n; vka_imem_blkinfo b; } drain_blk;
 enum { LOAD_IMAGES = 24, LOAD_VIEWS = 64 };
-typedef struct { int images, views; } load_budget;
-static struct {
+typedef struct { int images, views; uint32_t visits, writes; } load_budget;
+typedef struct {
     uint64_t start, last, returned, packed, logged, copied;
     unsigned no_fit, skipped, slot, create, budget, incomplete, busy;
     int changed;
-} g_load_drain;
+} drain_stats;
+static drain_stats g_load_drain;
 static int drain_cmp(const void *a, const void *b) { uintptr_t x = (uintptr_t)((const drain_ent *)a)->blk, y = (uintptr_t)((const drain_ent *)b)->blk; return (x > y) - (x < y); }
 static int drain_size_cmp(const void *a, const void *b) {
     uint64_t x = ((const drain_ent *)a)->im->bytes, y = ((const drain_ent *)b)->im->bytes;
@@ -3194,28 +3239,34 @@ static int img_unmovable(const vka_img *im) {
          : im->samples != 1 ? 8 : late_names(im->serial) ? 9 : -1;
 }
 static int img_movable(const vka_img *im) { return im->img && !im->m.z && img_unmovable(im) < 0; }
-static int move_slots(const vka_img *im, const vka_img *n);
+static int move_slots(const vka_img *im, const vka_img *n, load_budget *idle);
 // A load pass reserves every destination and duplicates every cached view before it
 // records anything for this block. Do not run image policy again (mip floor, usage,
 // learned formats), count a move as new load traffic or create a fresh allocation.
-static int load_reserve(drain_ent *e, int count, vka_img **dst, load_budget *left) {
+static int load_reserve(drain_ent *e, int count, vka_img **dst, load_budget *left, drain_stats *stats, int idle) {
     const vka_imem *src[LOAD_IMAGES];
     vka_imem plan[LOAD_IMAGES] = {0};
     int views = 0;
-    if (count > left->images) { g_load_drain.budget++; return 0; }
+    if (count > left->images) { stats->budget++; return 0; }
     for (int i = 0; i < count; i++) {
         src[i] = &e[i].im->m;
         for (view_ent *v = e[i].im->views; v; v = v->next)
-            if (++views > left->views) { g_load_drain.budget++; return 0; }
+            if (++views > left->views) { stats->budget++; return 0; }
+    }
+    // Reject an idle pass over its slot budget before reserving. Cancelling a
+    // reservation caches a failed fit, which would also suppress the next load.
+    if (idle) for (int i = 0; i < count; i++) if (!move_slots(e[i].im, NULL, left)) {
+        stats->slot++;
+        return 0;
     }
     int fit = vka_imem_plan(src, plan, (uint32_t)count);
     if (fit <= 0) {
-        if (fit < 0) g_load_drain.skipped++; else g_load_drain.no_fit++;
+        if (fit < 0) stats->skipped++; else stats->no_fit++;
         return 0;
     }
-    for (int i = 0; i < count; i++) if (!move_slots(e[i].im, NULL)) {
-        g_load_drain.slot++;
-        vka_imem_finish(src[0], plan, (uint32_t)count, 0);
+    if (!idle) for (int i = 0; i < count; i++) if (!move_slots(e[i].im, NULL, NULL)) {
+        stats->slot++;
+        vka_imem_finish(src[0], plan, (uint32_t)count, VKA_PACK_CANCEL);
         return 0;
     }
     // Charge attempts too, even if creating a later image or view fails.
@@ -3236,12 +3287,12 @@ static int load_reserve(drain_ent *e, int count, vka_img **dst, load_budget *lef
         }
         continue;
     fail:
-        g_load_drain.create++;
+        stats->create++;
         for (int j = 0; j <= i; j++) if (dst[j]) img_destroy(dst[j]);
-        vka_imem_finish(src[0], plan, (uint32_t)count, 0);
+        vka_imem_finish(src[0], plan, (uint32_t)count, VKA_PACK_CANCEL);
         return 0;
     }
-    vka_imem_finish(src[0], plan, (uint32_t)count, 1);
+    vka_imem_finish(src[0], plan, (uint32_t)count, idle ? VKA_PACK_IDLE : VKA_PACK_LOAD);
     for (int i = 0; i < count; i++) dst[i]->m = plan[i];
     return 1;
 }
@@ -3274,13 +3325,13 @@ static int img_move(vka_img *im, VkCommandBuffer cb, vka_img *reserved) {
     vk.vkCmdCopyImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, n->img, VK_IMAGE_LAYOUT_GENERAL, nc, c);
     VkImage oi = im->img; vka_imem od = im->m; void *ov = im->views; uint64_t ob = im->bytes;
     uint64_t pf = vka_rp_prep_fence();
-    if (reserved) move_slots(im, n);
+    if (reserved) move_slots(im, n, NULL);
     else {
         im->usage = n->usage; im->cflags = n->cflags; im->nvf = n->nvf; memcpy(im->vf, n->vf, sizeof im->vf);
         im->bytes = n->bytes; im->fl = n->fl; im->pool_fit = n->pool_fit; g_img_bytes -= ob;
     }
     im->img = n->img; im->m = n->m; im->views = n->views; im->first_fence = pf;
-    if (reserved && im->last_fence < pf) im->last_fence = pf;   // even a cold destination is in use until this copy finishes
+    if (im->last_fence < pf) im->last_fence = pf;   // even a cold destination is in use until this copy finishes
     n->img = oi; n->m = od; n->views = ov; n->bytes = ob;
     vka_after(reserved ? pf : vka_fence_last() + 1, img_destroy, n);
     return 1;
@@ -3289,10 +3340,10 @@ static int img_move(vka_img *im, VkCommandBuffer cb, vka_img *reserved) {
 // returns. Count actual releases (including normal retirement) separately from
 // copies recorded. g_tmu serializes this with the load detector.
 static int load_drain_tick(int enabled, uint64_t now, uint64_t frame) {
-    if (g_load_end_ns && now - g_load_end_ns >= 3000000000ull) g_load_end_ns = 0;
+    if (g_load_end_ns && now - g_load_end_ns >= VKTL_LOAD_TAIL_NS) g_load_end_ns = 0;
     int on = enabled && (g_img_load.on || g_load_end_ns);
     if (!on && !g_load_drain.start) return 0;
-    uint64_t packed, returned = vka_imem_returns(&packed);
+    uint64_t packed, returned = vka_imem_returns(&packed, NULL);
     if (!g_load_drain.start) {
         g_load_drain.start = now; g_load_drain.logged = returned; g_load_drain.returned = returned; g_load_drain.packed = packed;
     }
@@ -3337,7 +3388,15 @@ static void img_drain_blocks(uint64_t cur_frame, VkCommandBuffer cb) {   // call
     } else if (mmb > 0) g_drain_mv_pass++;
     last = cur_frame;
     uint64_t t_pass = now_ns(), slack = vka_imem_slack(), capb = load ? (8ull << 20) - 1 : (uint64_t)cap << 20;
-    if (slack <= capb) return;   // even the smallest supported block needs 8 MiB of aggregate space
+    // Between loads use only the otherwise idle 60-frame pass. No waiting, new memory blocks or evictions.
+    // Reserve all the views and ranges before recording. Limit the work to one block, 1 MiB, four images and eight views.
+    int idle = !load && !g_img_load.on && !g_img_load.frame && !g_load_end_ns && slack <= capb && g_nlive <= 4096
+               && VKA_ENV("DM_VK_IMG_IDLE_PACK", 1) && VKA_ENV("DM_VK_IMG_LOAD_DROP", 1) && VKA_ENV("DM_VK_IMG_LIMIT_MB", 0) <= 0
+               && vktl_idle_pack(VKA_ENV("DM_VK_RAM_SAVER", 0), slack, mmb, g_slots_incomplete, pf, highest);
+    if (!idle && slack <= capb) return;
+    if (idle) capb = (8ull << 20) - 1;
+    int pack = load || idle;
+    drain_stats pass = {0}, *stats = idle ? &pass : &g_load_drain;
     static drain_ent *e; static drain_blk *g; static prune_ent *sel; static int ecap;
     if (!g_nlive) return;
     if (ecap < g_nlive) {
@@ -3356,7 +3415,7 @@ static void img_drain_blocks(uint64_t cur_frame, VkCommandBuffer cb) {   // call
         // read that way stays until DRAIN_POOL_MULT times the keep went by since (a lightmap of an area left long ago no longer holds its block for good).
         // refs == smap_n: vksm_cache_only's test from the image's own count (vksm_cache_only walks the whole map, per image: too slow for every cold image each pass)
         int pool_hot = im->pfb_frame && cur_frame - im->pfb_frame <= keep * DRAIN_POOL_MULT;
-        int go = !load && !gpu && !im->nkids && !pool_hot && im->last_frame && cur_frame - im->last_frame > keep && im->refs == (int)im->smap_n
+        int go = !pack && !gpu && !im->nkids && !pool_hot && im->last_frame && cur_frame - im->last_frame > keep && im->refs == (int)im->smap_n
                  && vktl_evictable(cur_frame, im->last_frame, im->holds, 0, im->is_video && video, im->last_fence && done_fence < im->last_fence, 0);
         e[ne++] = (drain_ent){im->m.blk, im, (uint8_t)(go ? 0 : mmb > 0 && img_movable(im) ? 3 : gpu ? 2 : 1)};
     }
@@ -3371,7 +3430,7 @@ static void img_drain_blocks(uint64_t cur_frame, VkCommandBuffer cb) {   // call
         vka_imem_blkinfo bi; vka_imem_blk_info(&e[i].im->m, &bi);
         nblk++;
         // (runs over n: another image of the block, not in the cache, or one whose memory is not back yet; a block with moves only when over half free: the copy is worth it)
-        int worth = load ? bi.room && bi.used + bi.room <= slack : !nmv || bi.room > bi.used;
+        int worth = idle ? bi.used <= (1ull << 20) && bi.used + bi.room <= slack : pack ? bi.room && bi.used + bi.room <= slack : !nmv || bi.room > bi.used;
         if (worth && ngo + nmv == j - i && bi.runs == (uint32_t)(j - i)) g[ng++] = (drain_blk){i, j - i, bi};
         else if (bi.room > bi.used) {
             if (ngpu) by_gpu++; else by_use++;
@@ -3381,7 +3440,7 @@ static void img_drain_blocks(uint64_t cur_frame, VkCommandBuffer cb) {   // call
         i = j;
     }
     qsort(g, (size_t)ng, sizeof *g, drain_blk_cmp);
-    // During a load every selected image moves. A block that will not fit
+    // On a packing pass every selected image moves. A block that will not fit
     // entirely in existing holes stays intact. There is no eviction timeout.
     // left: the free space once this pass's blocks are emptied. A freed block takes its room out of it; the memory type's kept empty block (the first emptied of a type
     // with none, vka_imem_free) stays, and adds its images' bytes to it
@@ -3391,25 +3450,31 @@ static void img_drain_blocks(uint64_t cur_frame, VkCommandBuffer cb) {   // call
     int ns = 0, nb = 0, nav = 0, over = 0, mv_n = 0; uint64_t img_b = 0, mv_b = 0, left = slack, mvcap = (uint64_t)(mmb > 0 ? mmb : 0) << 20; uint8_t spare[VK_MAX_MEMORY_TYPES] = {0};
     enum { NAV = 64 };
     const void *av[NAV]; vka_img *reserved[LOAD_IMAGES];
-    load_budget budget = {LOAD_IMAGES, LOAD_VIEWS};
-    for (int k = 0; k < ng && img_b < (uint64_t)DRAIN_STEP_MB << 20 && left > capb; k++) {
+    load_budget budget = idle ? (load_budget){4, 8, 262144, 8} : (load_budget){LOAD_IMAGES, LOAD_VIEWS, 0, 0};
+    int tries = idle && ng > 4 ? 4 : ng;
+    for (int k = 0; k < tries && img_b < (uint64_t)DRAIN_STEP_MB << 20 && left > capb; k++) {
         uint64_t bm = 0; int bn = 0; for (int q = g[k].at; q < g[k].at + g[k].n; q++) if (e[q].cls == 3) bm += e[q].im->bytes, bn++;
-        if (load) {
+        if (pack) {
             // Empty whole blocks only. Try the largest runs first.
-            g_load_drain.changed = 1;
-            if (mv_b + bm > mvcap || bn > budget.images || g[k].b.used + g[k].b.room > left) { g_load_drain.budget++; continue; }
+            stats->changed = 1;
+            if (mv_b + bm > mvcap || bn > budget.images || g[k].b.used + g[k].b.room > left) { stats->budget++; continue; }
             qsort(e + g[k].at, (size_t)bn, sizeof *e, drain_size_cmp);
-            if (!load_reserve(e + g[k].at, bn, reserved + ns, &budget)) continue;
+            if (!load_reserve(e + g[k].at, bn, reserved + ns, &budget, stats, idle)) continue;
         } else if (bm && (mv_b + bm > mvcap || mv_n + bn > DRAIN_MOVE_MAX || nav == NAV)) { over++; if (nav < NAV) av[nav++] = e[g[k].at].blk; continue; }
-        if (!load && nav < NAV) av[nav++] = e[g[k].at].blk;
+        if (!pack && nav < NAV) av[nav++] = e[g[k].at].blk;
         mv_b += bm; mv_n += bn; nb++;
         for (int q = g[k].at; q < g[k].at + g[k].n; q++) { sel[ns++] = (prune_ent){.im = e[q].im, .last = e[q].im->last_frame, .gpu = e[q].cls == 3}; img_b += e[q].im->bytes; }
         uint32_t t = g[k].b.type < VK_MAX_MEMORY_TYPES ? g[k].b.type : 0;
-        if (load) left -= g[k].b.room + g[k].b.used;
+        if (idle) break;
+        if (pack) left -= g[k].b.room + g[k].b.used;
         else if (g[k].b.spare || spare[t]) left = left > g[k].b.room + bm ? left - g[k].b.room - bm : 0;
         else { spare[t] = 1; left += g[k].b.used > bm ? g[k].b.used - bm : 0; }
     }
-    if (load && !ns) return;
+    if (pack && !ns) {
+        if (idle && ng) VLOGQ(tex, "image idle pack skipped: %d blocks, no fit %u, cached %u, slots %u, create %u, budget %u",
+                             ng, stats->no_fit, stats->skipped, stats->slot, stats->create, stats->budget);
+        return;
+    }
     enum { DRAIN_LOG_MAX = 1000 };   // (a pass every 60 frames or more: about 300 lines in a 7-minute route)
     static _Atomic int nlog;
     char wb[512]; int wl = 0; wb[0] = 0;
@@ -3423,19 +3488,25 @@ static void img_drain_blocks(uint64_t cur_frame, VkCommandBuffer cb) {   // call
     }
     uint64_t before = g_img_bytes, moved_b = 0, t0 = now_ns(); int nmoved = 0, nmfail = 0, nev = 0;
     if (nav) vka_imem_avoid(av, nav);
-    int rd = !load && prune_ids_gather(sel, ns); uint32_t rd_at = 0;
+    int rd = !pack && prune_ids_gather(sel, ns); uint32_t rd_at = 0;
     for (int k = 0; k < ns; k++) {
         // (a moved image's texture IDs are written again too: their slots named its old view; an evicted one's get the null view as at any eviction)
         if (rd) { while (rd_at < g_nrdp && g_rdp[rd_at].k < (uint32_t)k) rd_at++; for (; rd_at < g_nrdp && g_rdp[rd_at].k == (uint32_t)k; rd_at++) redirty_id((int)g_rdp[rd_at].id); }
         if (!sel[k].gpu) { img_evict_(sel[k].im, !rd, RC_DRAIN); nev++; continue; }
         uint64_t b = sel[k].im->bytes;
-        if (img_move(sel[k].im, cb, load ? reserved[k] : NULL)) { nmoved++; moved_b += b; if (!load && !rd) redirty_ids(sel[k].im); } else nmfail++;
+        if (img_move(sel[k].im, cb, pack ? reserved[k] : NULL)) { nmoved++; moved_b += b; if (!pack && !rd) redirty_ids(sel[k].im); } else nmfail++;
     }
     if (nav) vka_imem_avoid(NULL, 0);
     uint64_t dt = now_ns() - t0;
     if (nmoved) { vka_barrier(cb); atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release); }   // (the copies before anything later in the submission writes or reads the
     // new images; views made of the old ones are gone: the recording memo is made again)
-    if (load) { g_load_drain.copied += moved_b; return; }
+    if (idle) {
+        uint64_t retired; vka_imem_returns(NULL, &retired);
+        VLOGQ(tex, "image idle pack: frame %llu, %d images, %.2f MiB copied, %.1f MiB free before, %.2f ms, %.0f MiB returned by earlier idle moves",
+              (unsigned long long)cur_frame, nmoved, moved_b / 1048576.0, slack / 1048576.0, (now_ns() - t_pass) / 1e6, retired / 1048576.0);
+        return;
+    }
+    if (load) { stats->copied += moved_b; return; }
     uint64_t freed = before > g_img_bytes ? before - g_img_bytes : 0;   // (a move takes its old bytes out and the same new ones in: the evictions' bytes)
     if (g_img_saver.cap) g_img_saver.drain_freed += freed;
     g_img_evict_n += (uint64_t)nev; g_img_evict_b += freed;
@@ -3514,6 +3585,7 @@ static void vka_tex_prune_locked(void) {
     int pinned = g_img_pinned > 0;
     // DM_VK_IMG_DIAG: what keeps each image from this pass, by the first rule that keeps it and frames since it was drawn (prune_blk_log). Since 484 (e8v, 2026-12-11:
     // 469 MiB counted evictable at death, but the light atlases a pool slot names never are)
+    int once_pf = g_park_once_bytes && vktl_park_once_pressure(cfg.saver, g_img_tight, saver_due) ? park_frames() : 0;
     unsigned rc_start = g_rc.at;
     int dg = VKA_ENVF("DM_VK_IMG_DIAG", 0.0) > 0;
     if (dg) memset(g_pblk, 0, sizeof g_pblk);
@@ -3522,18 +3594,21 @@ static void vka_tex_prune_locked(void) {
         vka_img *im = g_live[i];
         if (pool_keep && im->pool_frame == cur_frame) { PBLK(PB_SLOT, im); continue; }
         if (im->nkids) { PBLK(PB_PARENT, im); continue; }   // (a level child's parent: its children see its image)
-        int base = base_due && !vktl_skip_ws(&cfg, pinned, cur_frame, im->last_frame) && !vktl_skip_keep(room ? 0 : g_img_keep_fr, cur_frame, im->last_frame);
-        // Only uploadable images with their own counted bytes can go to meet the process budget. The ordinary prune keeps its own eligibility and target.
-        int saver = saver_due && vktl_saver_candidate((uint64_t)g_img_saver.keep_frames, cur_frame, im->last_frame, im->bytes, im->holds, im->gpu_owned, im->is_video, im->saver_recurs);
+        // Only unreferenced, parked images can use the exception. Keep the saver's age and recurrence guards and the GPU fence and grace below.
+        int once = once_pf && !im->refs && im->gpu_owned && !im->holds && !im->is_video && im->last_fence <= done_fence &&
+                   !vktl_skip_keep(g_img_saver.keep_frames, cur_frame, im->last_frame) && !img_pool_dead(im) && park_once_stale(im, cur_frame, once_pf);
+        int base = !once && base_due && !vktl_skip_ws(&cfg, pinned, cur_frame, im->last_frame) && !vktl_skip_keep(room ? 0 : g_img_keep_fr, cur_frame, im->last_frame);
+        // Apart from these keeps only uploadable images can go to meet the process budget. The ordinary prune keeps its own eligibility and target.
+        int saver = saver_due && vktl_saver_candidate((uint64_t)g_img_saver.keep_frames, cur_frame, im->last_frame, im->bytes, im->holds, im->gpu_owned && !once, im->is_video, im->saver_recurs);
         if (!base && !saver) {   // (an image past the saver's own window that it still refuses is GPU-written or in use: vktl_saver_candidate)
             uint64_t sk = im->saver_recurs && (uint64_t)g_img_saver.keep_frames < VKTL_SHIELD_WINDOW ? VKTL_SHIELD_WINDOW : (uint64_t)g_img_saver.keep_frames;
             int aged = saver_due && !vktl_skip_keep(sk, cur_frame, im->last_frame);
             PBLK(!aged ? PB_WINDOW : im->gpu_owned ? PB_GPU : PB_USE, im); continue;
         }
         int gpu = im->gpu_owned;
-        if (gpu && !gpu_redrawn(im)) { PBLK(PB_GPU, im); gpu_kept += im->bytes; ngpu_kept++; continue; }   // (its content is nowhere else: vktl_gpu_redrawn)
-        if (vktl_evictable(cur_frame, im->last_frame, im->holds, gpu, im->is_video && video, im->last_fence && done_fence < im->last_fence, gpu && gpu_allowed(im))) {
-            PBLK(PB_LEFT, im); c[nc++] = (prune_ent){im, im->last_frame, gpu, base, saver};
+        if (gpu && !once && !gpu_redrawn(im)) { PBLK(PB_GPU, im); gpu_kept += im->bytes; ngpu_kept++; continue; }   // (its content is nowhere else: vktl_gpu_redrawn)
+        if (vktl_evictable(cur_frame, im->last_frame, im->holds, gpu, im->is_video && video, im->last_fence && done_fence < im->last_fence, once || (gpu && gpu_allowed(im)))) {
+            PBLK(PB_LEFT, im); c[nc++] = (prune_ent){im, im->last_frame, once ? VKTL_ONCE_FIRST : gpu, base, saver};
         } else if (im->gpu_owned) { PBLK(PB_GPU, im); gpu_kept += im->bytes; ngpu_kept++; }
         else PBLK(PB_USE, im);
     }
@@ -3554,7 +3629,8 @@ static void vka_tex_prune_locked(void) {
         if (!base_ok && !(saver && vktl_sub(total_bytes, bytes) >= saver_keep)) continue;
         if (!vksm_cache_only(&g_smap, c[k].im, c[k].im->refs)) continue;
         uint64_t before = g_img_bytes + vka_imem_zbytes();
-        if (c[k].gpu) gpu_gone(c[k].im, cur_frame, g_psi_shrink ? GPU_GATE : GPU_LOAD);
+        if (c[k].gpu == VKTL_ONCE_FIRST) g_park_pressure++;
+        else if (c[k].gpu) gpu_gone(c[k].im, cur_frame, g_psi_shrink ? GPU_GATE : GPU_LOAD);
         if (!rd) rd = prune_ids_gather(c, nc) ? 1 : -1;
         if (rd > 0) { while (rd_at < g_nrdp && g_rdp[rd_at].k < (uint32_t)k) rd_at++; for (; rd_at < g_nrdp && g_rdp[rd_at].k == (uint32_t)k; rd_at++) redirty_id((int)g_rdp[rd_at].id); }
         if (!base_ok) {   // (the saver alone took it)
@@ -5174,12 +5250,19 @@ static int slot_put_locked(int b, int id, VkImageView v, uint64_t serial, int wh
 // views in the same list order. A different serial with the same handle can
 // mean revival or handle reuse. Leave that block alone in either case. Under
 // g_tmu no other writer can change a slot between these two passes.
-static int move_slots(const vka_img *im, const vka_img *n) {
+static int move_slots(const vka_img *im, const vka_img *n, load_budget *idle) {
     if (!im->views || !g_set) return 1;
+    // Reserve visits for both validation and replacement. Charge all slots of this serial as potential writes.
+    // A matching serial alone is conservative. A foreign serial naming this image's view still vetoes the move.
+    if (idle && !vktl_pack_visits(&idle->visits, g_sv[0].n, g_sv[2].n)) return 0;
     for (int b = 0; b <= 2; b += 2) for (uint32_t id = 1; id < g_sv[b].n; id++) {
         vkps_ent slot = g_sv[b].e[id];
         if (!slot.v) continue;
-        if (!n && slot.serial == im->serial) continue;   // preflight checks for ambiguous handles
+        if (!n && slot.serial == im->serial) {
+            if (idle && !idle->writes) return 0;
+            if (idle) idle->writes--;
+            continue;
+        }
         if (n && slot.serial != im->serial) continue;
         view_ent *v = im->views, *w = n ? n->views : NULL;
         while (v && (const void *)v->v != slot.v) { v = v->next; if (w) w = w->next; }

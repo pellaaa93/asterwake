@@ -1092,7 +1092,7 @@ void vka_mem_grew(uint64_t bytes) {
          scr / 1048576.0, ns, (pl + img + sp + scr) / 1048576.0);
 }
 // Idle blocks (their value reached) are freed (under g_smu), at every miss and at every retire, beyond what the blocks in use reached recently: the highest bytes in use
-// (open or in flight) at a trim within the last DM_VK_SCRATCH_KEEP_MS (live, default 2000; vka_hwm.h), less those in use now; at least 64 MiB of 16 MiB blocks stay, as
+// (open or in flight) at a trim within the last DM_VK_SCRATCH_KEEP_MS (live, default 2000; vka_hwm.h), less those in use now; up to 64 MiB of idle standard blocks fit even above the peak, as
 // before. Kept, every block stayed for the process's life: Mario Kart World 1.8.0's boot uploads (levels of up to 144 MiB, each in a block of its size) left 1.4 GB of
 // scratch before its first frame, and the phone's low-memory killer stopped it. Through 1.0.8 only those 64 MiB stayed, and a frame of Ocarina of Time takes 128-208 MiB
 // (tracked re-uploads in the submission, first contents in upload batches): each frame freed warm blocks and made fresh ones in the same frame, 4.4 a second, and the first
@@ -1164,12 +1164,16 @@ static inline __attribute__((always_inline)) int scratch_span(VkDeviceSize n, Vk
     VkDeviceSize o = b ? (b->used + align - 1) / align * align : 0;
     if (!b || o + n > b->size || (indices && !b->indices)) {
         // Best fit among the idle blocks (a 144 MiB block kept for a 1 KB request stays alive), then the idle ones beyond the budget freed, then a ready block (above)
-        uint64_t done = vka_done(), udone = up_done(); sblk **best = NULL; VkDeviceSize cap = n <= (16u << 20) && keep_ms() > 0 ? 16u << 20 : (VkDeviceSize)-1;
-        for (sblk **pp = &g_busy; *pp; pp = &(*pp)->next) if ((*pp)->size >= n && (*pp)->size <= cap && (!indices || (*pp)->indices) && sblk_idle(*pp, done, udone) && (!best || (*pp)->size < (*best)->size)) best = pp;
+        uint64_t done = vka_done(), udone = up_done(); sblk **best = NULL;
+        int saver = VKA_ENV("DM_VK_RAM_SAVER", 0);
+        VkDeviceSize bytes = vkhw_block_bytes(saver, !b && saver >= 2 && VKA_ENV("DM_VK_SCRATCH_SMALL", 1), n);
+        // Match the block class, so a tiny submission cannot pin a warm 16 MiB block or a large one drain the small pool.
+        VkDeviceSize cap = bytes < (16u << 20) || (bytes == (16u << 20) && keep_ms() > 0) ? bytes : (VkDeviceSize)-1;
+        for (sblk **pp = &g_busy; *pp; pp = &(*pp)->next) if ((*pp)->size >= bytes && (*pp)->size <= cap && (!indices || (*pp)->indices) && sblk_idle(*pp, done, udone) && (!best || (*pp)->size < (*best)->size)) best = pp;
         b = NULL; if (best) { b = *best; *best = b->next; }
         sblk_trim(done, udone);
-        if (!b && n <= (16u << 20)) b = ready_take();
-        if (!b) { uint64_t t0 = now_ns(); b = sblk_new(n > (16u << 20) ? (n + 0xFFFF) & ~(VkDeviceSize)0xFFFF : 16u << 20, indices);
+        if (!b && bytes == (16u << 20)) b = ready_take();
+        if (!b) { uint64_t t0 = now_ns(); b = sblk_new(bytes, indices);
                   if (b) { atomic_fetch_add_explicit(&g_scr_made, 1, memory_order_relaxed); atomic_fetch_add_explicit(&g_scr_made_ns, now_ns() - t0, memory_order_relaxed); } }
         if (!b) { pthread_mutex_unlock(&g_smu); return 0; }
         b->used = 0; b->up = c; b->next = g_open[c]; g_open[c] = b; o = 0;
@@ -1191,7 +1195,8 @@ void vka_scratch_retire(uint64_t fence) { retire(0, fence); }
 
 // ---------- Upload batches ----------
 // The first content of an image the replay makes (its upload from guest memory, or its clear) is recorded into a command buffer of its own, an upload batch, instead of
-// the submission being recorded. The batch goes to the queue when its staging passes DM_VK_UPLOAD_BATCH_MB (live, default 64) and always before the replay's next part
+// the submission being recorded. Strong uses 16 MiB batches and 32 MiB in flight by default during area loads and for 3 s after (DM_VK_IMG_LOAD_STAGE).
+// The batch goes to the queue when its staging passes DM_VK_UPLOAD_BATCH_MB (live, default 64) and always before the replay's next part
 // or submission goes (vka_exec.c: chunk, vka_rp_sub_commit), so the queue runs it before every command that uses the image; it ends with a full barrier, whose second
 // scope covers every later submission. Its staging retires when the GPU reaches the batch's value on the upload timeline, not at the fence of the submission it was made
 // in: one submission that makes hundreds of images (Mario Kart World 1.8.0 at boot: 29,000 images, 1.5 GB of staging in one submission) no longer holds all of it.
@@ -1255,7 +1260,7 @@ VkCommandBuffer vka_up_cur(VkCommandBuffer cb) {   // the open batch when cb was
 VkCommandBuffer vka_up_point(VkCommandBuffer cb) {
     if (g_ui < 0 || cb != g_ub[g_ui].cb) return cb;
     pthread_mutex_lock(&g_smu); VkDeviceSize n = g_ubytes; pthread_mutex_unlock(&g_smu);
-    double mb = VKA_ENVF("DM_VK_UPLOAD_BATCH_MB", 64.0);
+    double mb = vkhw_upload_mb(VKA_ENVF("DM_VK_UPLOAD_BATCH_MB", NAN), vka_load_staging(), 64.0, VKHW_LOAD_BATCH_MB);
     if ((double)n < mb * 1048576.0) return cb;
     vka_up_flush();
     VkCommandBuffer nb = vka_up_begin(); return nb ? nb : up_fallback();
@@ -1293,7 +1298,7 @@ void vka_up_flush(void) {
 // replay thread holds no lock (vka_tex_get after the table lock, chunk, the commit): the present and other threads that take the image table do not wait for the GPU
 void vka_up_throttle(void) {
     if (!g_utl) return;
-    double cap = VKA_ENVF("DM_VK_UPLOAD_INFLIGHT_MB", 256.0) * 1048576.0;
+    double cap = vkhw_upload_mb(VKA_ENVF("DM_VK_UPLOAD_INFLIGHT_MB", NAN), vka_load_staging(), 256.0, VKHW_LOAD_INFLIGHT_MB) * 1048576.0;
     for (;;) {
         uint64_t udone = up_done(), oldest = UINT64_MAX; VkDeviceSize fl = 0;
         pthread_mutex_lock(&g_smu);

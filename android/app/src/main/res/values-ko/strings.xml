@@ -383,7 +383,7 @@
     <string name="game_ram_saver_off">끔</string>
     <string name="game_ram_saver_on">켬</string>
     <string name="game_ram_saver_strong">강하게</string>
-    <string name="game_ram_saver_note">켬은 게임을 휴대전화 RAM의 약 70 % 아래로 유지하며, 대신 텍스처를 더 자주 불러옵니다. 강하게는 8GB 휴대전화용입니다. 가장 부드러운 텍스처, 일부 게임의 더 짧은 시야 거리, 미리 준비하는 파이프라인 감소가 더해집니다</string>
+    <string name="game_ram_saver_note">켬은 게임을 휴대전화 RAM의 약 70 % 아래로 유지하며, 대신 텍스처를 더 자주 불러옵니다. 강하게는 8GB 휴대전화용입니다. 가장 부드러운 텍스처, 미리 준비하는 파이프라인 감소가 더해집니다</string>
     <string name="game_recommended_for_this_phone">이 휴대폰 권장 설정</string>
     <string name="game_remove_picked">선택 항목 삭제…</string>
     <string name="game_remove_ticked">체크한 항목 삭제</string>

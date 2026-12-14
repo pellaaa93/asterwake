@@ -35,6 +35,11 @@ final class Languages {
         new Lang("uk", R.string.lang_uk),
         new Lang("de", R.string.lang_de),
         new Lang("it", R.string.lang_it),
+        new Lang("pt-BR", R.string.lang_pt_br),
+        new Lang("ja", R.string.lang_ja),
+        new Lang("ru", R.string.lang_ru),
+        new Lang("id", R.string.lang_id),
+        new Lang("vi", R.string.lang_vi),
     };
 
     /** The language the player picked, or null for System default */
@@ -79,12 +84,19 @@ final class Languages {
         return null;
     }
 
-    /** The same language; when the launcher's translation names a region (zh-CN, zh-TW) the phone's must be that region or the same script (Chinese: zh-Hant, zh-HK and zh-MO get zh-TW) */
+    /** The same language; when the launcher's translation names a region (zh-CN, zh-TW, pt-BR) the phone's must be that region or the same script (Chinese: zh-Hant, zh-HK and zh-MO get zh-TW) */
     static boolean matches(Locale phone, Locale ours) {
-        if (!phone.getLanguage().equals(ours.getLanguage())) return false;
+        if (!language(phone).equals(language(ours))) return false;
         if (ours.getCountry().isEmpty()) return true;
         if (ours.getLanguage().equals("zh")) return script(phone).equals(script(ours));
         return ours.getCountry().equals(phone.getCountry()) || (phone.getCountry().isEmpty() && phone.getScript().isEmpty());
+    }
+
+    // Android maps Indonesian to values-in for both app and system locales. Locale can report
+    // either "in" or "id", so match both to the picker's BCP 47 tag "id".
+    private static String language(Locale locale) {
+        String code = locale.getLanguage();
+        return code.equals("in") ? "id" : code;
     }
 
     /** A Chinese locale's script: its own, else by region (Traditional in Taiwan, Hong Kong and Macao), else Simplified */

@@ -383,7 +383,7 @@
     <string name="game_ram_saver_off">關</string>
     <string name="game_ram_saver_on">開</string>
     <string name="game_ram_saver_strong">強</string>
-    <string name="game_ram_saver_note">「開」讓遊戲佔用維持在手機記憶體的約 70 % 以下，代價是更頻繁地載入紋理。「強」適合 8 GB 手機：另外使用最柔和的紋理、部分遊戲中較短的視距，並減少預先準備的管線</string>
+    <string name="game_ram_saver_note">「開」讓遊戲佔用維持在手機記憶體的約 70 % 以下，代價是更頻繁地載入紋理。「強」適合 8 GB 手機：另外使用最柔和的紋理，並減少預先準備的管線</string>
     <string name="game_recommended_for_this_phone">此手機推薦</string>
     <string name="game_remove_picked">移除所選…</string>
     <string name="game_remove_ticked">移除已勾選項</string>

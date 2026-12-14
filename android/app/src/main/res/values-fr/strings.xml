@@ -385,7 +385,7 @@
     <string name="game_ram_saver_off">Désactivé</string>
     <string name="game_ram_saver_on">Activé</string>
     <string name="game_ram_saver_strong">Fort</string>
-    <string name="game_ram_saver_note">Activé garde le jeu sous environ 70 % de la RAM du téléphone, au prix de textures chargées plus souvent. Fort est pour les téléphones de 8 Go : en plus, les textures les plus douces, une distance de vue plus courte dans certains jeux et moins de pipelines préparés à l\'avance</string>
+    <string name="game_ram_saver_note">Activé garde le jeu sous environ 70 % de la RAM du téléphone, au prix de textures chargées plus souvent. Fort est pour les téléphones de 8 Go : en plus, les textures les plus douces et moins de pipelines préparés à l\'avance</string>
     <string name="game_recommended_for_this_phone">Recommandé pour ce téléphone</string>
     <string name="game_remove_picked">Retirer la sélection…</string>
     <string name="game_remove_ticked">Retirer les éléments cochés</string>

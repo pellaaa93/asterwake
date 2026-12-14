@@ -384,7 +384,7 @@
     <string name="game_ram_saver_off">Kapalı</string>
     <string name="game_ram_saver_on">Açık</string>
     <string name="game_ram_saver_strong">Güçlü</string>
-    <string name="game_ram_saver_note">Açık, oyunu telefon RAM\'inin yaklaşık %70\'inin altında tutar; dokular daha sık yüklenir. Güçlü, 8 GB\'lık telefonlar içindir: ayrıca en yumuşak dokular, bazı oyunlarda daha kısa görüş mesafesi ve önceden hazırlanan daha az pipeline</string>
+    <string name="game_ram_saver_note">Açık, oyunu telefon RAM\'inin yaklaşık %70\'inin altında tutar; dokular daha sık yüklenir. Güçlü, 8 GB\'lık telefonlar içindir: ayrıca en yumuşak dokular ve önceden hazırlanan daha az pipeline</string>
     <string name="game_recommended_for_this_phone">Bu telefon için önerilen</string>
     <string name="game_remove_picked">Seçileni kaldır…</string>
     <string name="game_remove_ticked">İşaretlileri kaldır</string>

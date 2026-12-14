@@ -24,7 +24,9 @@ Tap **Recommended** at the top of the game's page. On Qualcomm phones it selects
 
 ## 8 GB and 12 GB devices
 
-RAM saver starts on for this game on devices with 12 GB or less (**On** at 12 GB, **Strong** at 8 GB); your own pick stays. On an AYN Thor held to 12 GB of memory, the game ran a 14-minute route through Hyrule Field, Castle Town and Zora's Domain at about 26 fps. Held to 8 GB it ran at about 25 fps, but it is on the edge there: Android closed it in two runs of four, after 10 to 14 minutes, when background apps (Google Play services) kept restarting. Close other apps before you play on an 8 GB device. Neither size has been tried on a real device of that size yet.
+Ocarina defaults to RAM saver **On** on 12 GB devices and **Strong** on 8 GB devices. Your own choice takes priority. Strong keeps the game's normal model and foliage distances on Auto. It doesn't change your frame limit.
+
+We tested on a 16 GB AYN Thor with memory set aside to simulate smaller devices. With 12 GB available, the game finished a 14-minute route through Hyrule Field, Zora's Domain, Castle Town and Zora River. With 8 GB, it finished two runs in a row on the same boot at 24.4 and 24.8 fps while walking. **8 GB is experimental.** Other apps can leave too little memory for an area change. We haven't tested on a physical 8 GB or 12 GB device.
 
 On 16 GB devices the game's texture data stays in RAM (Advanced > **Textures in storage** is off there unless RAM saver is on), which saves about 45 GB of writes to storage per 15 minutes of play.
 

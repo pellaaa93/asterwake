@@ -39,6 +39,6 @@ The look is the Nintendo Switch 2 home screen with banana-yellow accents.
 
 ## Adding a language
 
-1. Make `res/values-<lang>/strings.xml` (the tool in step 5 above writes it), marked "machine translated, unreviewed" until a native speaker has checked it.
-2. Add its line to `res/xml/locales_config.xml`, its own name to `res/values/languages.xml`, and a line to `Languages.LIST`.
+1. Register the resource suffix and its CLDR plural forms in `QUANTITIES` in `dm/tools/i18n_xml.py`. Make `res/values-<lang>/strings.xml` (the tool in step 5 above writes it), marked "machine translated, unreviewed" until a native speaker has checked it.
+2. Add its line to `res/xml/locales_config.xml`, its own name to `res/values/languages.xml`, and a line to `Languages.LIST`. Use BCP 47 tags in both lists. Brazilian Portuguese uses `pt-BR` with `values-pt-rBR`, and Indonesian uses `id` with `values-in`.
 3. Run `python3 dm/tools/i18n_xml.py check` and the tests, then look at the language on a phone: the longest words (tabs, dock, left lists), plurals, and for a right-to-left language the mirroring of Home, Settings and the game's page.

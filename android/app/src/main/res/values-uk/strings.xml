@@ -386,7 +386,7 @@
     <string name="game_ram_saver_off">Вимкнено</string>
     <string name="game_ram_saver_on">Увімкнено</string>
     <string name="game_ram_saver_strong">Сильний</string>
-    <string name="game_ram_saver_note">Увімкнено тримає гру в межах приблизно 70 % оперативної пам\'яті телефона, але текстури завантажуються частіше. Сильний — для телефонів із 8 ГБ: також найм\'якші текстури, менша дальність огляду в деяких іграх і менше конвеєрів, підготовлених заздалегідь</string>
+    <string name="game_ram_saver_note">Увімкнено тримає гру в межах приблизно 70 % оперативної пам\'яті телефона, але текстури завантажуються частіше. Сильний — для телефонів із 8 ГБ: також найм\'якші текстури і менше конвеєрів, підготовлених заздалегідь</string>
     <string name="game_recommended_for_this_phone">Рекомендовано для цього телефона</string>
     <string name="game_remove_picked">Видалити обране…</string>
     <string name="game_remove_ticked">Видалити позначене</string>

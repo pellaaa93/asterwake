@@ -27,12 +27,9 @@ static inline int vklr_own_pages(int sw, int saver, uint64_t mem_total) {
 }
 // RAM saver: Strong (DM_VK_RAM_SAVER=2; Game settings > RAM saver, the default on a phone of 8 GB or less). The level alone decides, not the device. On top of level 1:
 // soft textures on with two levels left out (vka_tex.c soft_on, soft_levels), pools from VKLR_STRONG_PLACE_PART_MB placed by parts, the prewarm pick at
-// VKLR_STRONG_PREWARM_PCT of sessions (heavy and mesh recipes stay: vka_pw_saver_keep), and in Ocarina of Time the foliage and model detail distances below unless the player
-// set them (host/main.c strong_apply). The render resolution is never lowered
+// VKLR_STRONG_PREWARM_PCT of sessions (heavy and mesh recipes stay: vka_pw_saver_keep). Resolution and view distances stay as set by the player.
 #define VKLR_STRONG_PLACE_PART_MB 64
 #define VKLR_STRONG_PREWARM_PCT 40
-#define VKLR_STRONG_OOT_FOLIAGE_DISTANCE "35"   // DM_OOT_FOLIAGE_DISTANCE, percent (Short)
-#define VKLR_STRONG_OOT_LOD_SCALE "0.5"         // DM_OOT_LOD_SCALE (Nearer)
 static inline int vklr_strong(int saver) { return saver >= 2; }
 // Strong's area loads (8 GB imitation, 2026-12-11: closed by Android while a load made 470 MiB of render targets in one frame beside the last area's images).
 // A loading screen runs some 240 frames in a few seconds, so the 300-frame keep window held the whole old area and the limit rose to it: the window is

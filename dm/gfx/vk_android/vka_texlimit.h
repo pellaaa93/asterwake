@@ -299,6 +299,18 @@ static inline uint64_t vktl_cover_add(vktl_cover *c, uintptr_t a, uint64_t an, u
 // same frames (drawn every frame, or once for a pass) goes after DM_VK_IMG_PARK frames as before: the game draws it again before it reads it, and keeping it only holds memory
 // (2026-12-08: up to 256 of them, 127 MiB, on a field walk when every image not drawn again was kept)
 static inline int vktl_park_keep(uint64_t last_frame, uint64_t wr_frame, uint64_t keep) { return wr_frame && last_frame > wr_frame + keep; }
+// Whether a parked GPU-written image not read after its last write (vktl_park_keep) is kept all the same: drawn in at most VKTL_KEEP_FRAMES frames in a row (wr_run), at most
+// VKTL_PARK_ONCE_MAX bytes, and the bytes already kept so (kept) plus its own within cap. Ocarina of Time paints the maps of its far terrain tiles at an area load (a paint and a
+// mip pass, one or two frames) and lets their texture objects go at once; a new texture object over the same storage draws the floor later without painting it again (on the
+// console the storage holds the paint). The map expired after DM_VK_IMG_PARK frames and came back from its zero storage: the road at Lon Lon Ranch streaky (2026-12-12).
+// A target drawn every frame (wr_run past VKTL_KEEP_FRAMES) or a large one still goes after DM_VK_IMG_PARK frames; cap 0 = none kept so (DM_VK_IMG_PARK_ONCE_MB)
+enum { VKTL_PARK_ONCE_MAX = 1 << 20 };
+static inline int vktl_park_once_mb(int saver, int mb) { return mb <= 0 ? 0 : saver >= 2 && mb > 4 ? 4 : mb; }
+// Only the extra keeps can go to meet Strong's budget, and only while the device is short of memory.
+static inline int vktl_park_once_pressure(int saver, int tight, int saver_due) { return saver >= 2 && tight && saver_due; }
+static inline int vktl_park_keep_once(uint64_t wr_frame, uint32_t wr_run, uint64_t bytes, uint64_t kept, uint64_t cap) {
+    return wr_frame && wr_run && wr_run <= VKTL_KEEP_FRAMES && bytes && bytes <= VKTL_PARK_ONCE_MAX && bytes <= cap && kept <= cap - bytes;
+}
 // Whether a parked image goes now (vka_tex.c park_expire): after park_frames frames, or at once when parking is off. A kept one (vktl_park_keep) stays until its storage is
 // reused by another image or its pool goes: Ocarina of Time makes new texture objects
 // over its floor maps when Link moves between rooms of a dungeon and does not draw them again (on the console their storage still holds them), and a map whose image had
@@ -306,6 +318,19 @@ static inline int vktl_park_keep(uint64_t last_frame, uint64_t wr_frame, uint64_
 static inline int vktl_park_expired(uint64_t cur, uint64_t parked, int park_frames, int keep) { return !park_frames || (!keep && cur - parked >= (uint64_t)park_frames); }
 // Whether two storage ranges share a byte (a parked image drawn once goes when a new image is made over any of its storage)
 static inline int vktl_ranges_overlap(uintptr_t a, uint64_t an, uintptr_t b, uint64_t bn) { return an && bn && a < b + bn && b < a + an; }
+static inline int vktl_pack_visits(uint32_t *left, uint32_t sampled, uint32_t storage) {
+    uint64_t visits = 2 * ((uint64_t)sampled + storage);
+    if (visits > *left) return 0;
+    *left -= (uint32_t)visits;
+    return 1;
+}
+
+// A normal drain below the slack limit would have done nothing. With Strong, move one sparse block into existing holes.
+// The prepare must already have passed the contiguous done-fence check. A timed-out pass has no move budget.
+static inline int vktl_idle_pack(int saver, uint64_t slack, int move_mb, int incomplete, uint64_t fence, uint64_t highest) {
+    return saver >= 2 && slack >= 64 * VKTL_MIB && move_mb > 0 && !incomplete && fence && fence == highest;
+}
+
 // The pressure gate (independent of vktl_load_gpu): the pressure policy pressed past its shrink mark, or MemAvailable under gpu_avail
 // (DM_VK_IMG_GPU_AVAIL_MB, 0 = off). On a 12 GB phone lmkd ends the foreground game with MemAvailable near 650 MiB while PSI some avg10 stays far under the shrink mark
 // (Ocarina of Time on an Odin 2: 3.3 % at one kill; the one 26.9 % reading of another run gave back 747 MiB at once), so the shrink mark alone may never open it.
@@ -320,6 +345,10 @@ static inline int vktl_gpu_gate(const vktl_cfg *c, int pressed, double psi_some1
 // screen, 11-13 s in, with 1.4-2 GB of images against 60 MB drawn (2026-12-10). Kept: what was used since the fall (frame), which is the next area's
 typedef struct { uint64_t frame, made; int on; } vktl_load;   // frame: where the fall was seen (0: none now); made: the bytes of images made until then
 #define VKTL_LOAD_BYTES (256 * VKTL_MIB)
+#define VKTL_LOAD_TAIL_NS 3000000000ull
+static inline int vktl_load_stage(int saver, int enabled, uint64_t until, uint64_t now) {
+    return saver >= 2 && enabled && until > now;
+}
 static inline int vktl_load_update(vktl_load *s, int use, uint64_t cur_frame, uint64_t img_bytes, uint64_t ws_bytes, uint64_t made) {
     if (!use || ws_bytes >= img_bytes / 4) { s->frame = s->made = 0; return s->on = 0; }
     if (!s->frame) { s->frame = cur_frame; s->made = made; }
@@ -341,7 +370,8 @@ static inline int vktl_gpu_history(uint64_t read_frame, uint64_t wr_frame, uint6
 static inline int vktl_load_gpu(const vktl_load *s, uint32_t wr_run, int mode, int history) {
     return s->on && wr_run >= VKTL_GPU_RUN && (mode == 2 || (mode == 1 && !history));
 }
-// Eviction order: images that can be uploaded again before GPU-only ones, then least recently used first (qsort-style: < 0 = a goes first)
+// Eviction order: Strong's extra keeps under pressure, uploadable images, other GPU-only images. Oldest first within each class.
+enum { VKTL_ONCE_FIRST = -1 };
 static inline int vktl_order(int gpu_a, uint64_t last_a, int gpu_b, uint64_t last_b) {
     if (gpu_a != gpu_b) return gpu_a - gpu_b;
     return last_a < last_b ? -1 : last_a > last_b;

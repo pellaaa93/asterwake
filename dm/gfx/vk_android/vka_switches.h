@@ -187,14 +187,14 @@
     X(DM_VK_HOSTMEM,             0, restart, mem, "", 0, "=1: the instance and the device are made with an allocator of the replay's (vka_hostmem.c), and the memory...") \
     X(DM_VK_ID_LOG,              0, live, tex, "", 0, "=<first texture ID>: id log: lines for that texture ID and the DM_VK_ID_LOG_N - 1 after it: each registration...") \
     X(DM_VK_ID_LOG_N,            16, live, tex, "", 0, "=<n>: with DM_VK_ID_LOG, how many texture IDs from the first one are logged") \
-    X(DM_VK_IMGMEM,              1, live, tex, "", 0, "images under 4 MiB that the driver does not want dedicated share 64 MiB blocks of their memory type...") \
-    X(DM_VK_IMGMEM_BLOCK_MB,     VKS_AT_USE, restart, tex, "", 0, "=<MiB>: the size of the blocks small images share, 8 to 64 (a power of two; default 64, 8 with RAM saver): a smaller block empties sooner...") \
+    X(DM_VK_IMGMEM,              1, live, tex, "", 0, "images smaller than both 4 MiB and the block size can share blocks of their memory type...") \
+    X(DM_VK_IMGMEM_BLOCK_MB,     VKS_AT_USE, restart, tex, "", 0, "=<MiB>: the size of the blocks small images share, 4 to 64 (powers of two, default 64, 8 with RAM saver, 4 on Strong with unrestricted allocation count): a smaller block empties sooner...") \
     X(DM_VK_IMGMEM_FIT,          1, restart, tex, "", 0, "1: an image takes the fullest block it fits, so blocks drain and are freed; 0: the newest block first (before 2026-12-08)") \
     X(DM_VK_IMGMEM_SPLIT,        -1, live, tex, "", 0, "1: image memory blocks hold either textures or images the GPU writes, never both; 0: one list of blocks; -1: 1...") \
     X(DM_VK_IMG_AGE,             0, live, tex, "", 0, "=<frames>: at most every 60 frames the texture cache evicts uploadable images unused for that many frames") \
     X(DM_VK_IMG_SPARE_MB,       320, live, tex, "", 0, "=<MiB>: the most memory of freed images of 128 MiB or more kept for the next ones; 0 none") \
     X(DM_VK_IMG_SPARE_S,        30, live, tex, "", 0, "=<s>: how long a freed large image's memory is kept for the next one (DM_VK_IMG_SPARE_MB)") \
-    X(DM_VK_IMG_SPARE_SMALL_S,   10, live, tex, "", 0, "=<s>: how long such memory is kept unused...") \
+    X(DM_VK_IMG_SPARE_SMALL_S,   VKS_AT_USE, live, tex, "", 0, "=<s>: how long such memory is kept unused... (10 s, 0 during Strong load staging)") \
     X(DM_VK_IMG_SPARE_SMALL_MB,  96, live, tex, "", 0, "=<MiB>: the most memory of freed images of 4 to 128 MiB kept for the next image of the same size; 0 none...") \
     X(DM_VK_IMG_ANON,           -1, live, tex, "", 0, "1: the bundled driver makes new image memory of the app's own pages (RAM a 12 GB Snapdragon 8 Gen 2 keeps for them); 0 off; -1: with RAM saver on a 12 GB device") \
     X(DM_VK_IMG_DRAIN_MB,      256, live, tex, "", 0, "=<MiB>: while the image blocks hold more free space than this, the blocks whose every image may be uploaded again are emptied and freed; 0: off") \
@@ -202,15 +202,18 @@
     X(DM_VK_IMG_DEFICIT,         -1, live, tex, "", 0, "1: under the reserve, half of what MemAvailable lacks comes off the texture cache's limit at each update (never under the working set); 0 off; default -1: on while file-backed pools are counted out") \
     X(DM_VK_IMG_DIAG,            0.0, live, tex, "", 0, "=<s>: the image cache pressure line every s seconds: the cache's limit, its images and working set,...") \
     X(DM_VK_IMG_FB_AVAIL,        1, live, tex, "", 0, "0: the file-backed pools' bytes count as free memory in the texture cache's RAM rule, as before (default 1: counted out of MemAvailable once at least the reserve)") \
+    X(DM_VK_IMG_IDLE_PACK,       1, live, tex, "", 0, "0: disable moving one sparse image block into existing space between loads with RAM saver Strong") \
     X(DM_VK_IMG_LOAD_DRAIN,      1, live, tex, "", 0, "0: disable compacting into existing image blocks and returning empty blocks during area loads with RAM saver") \
     X(DM_VK_IMG_LOAD_DROP,       1, live, tex, "", 0, "0: with RAM saver, a loading screen does not drop the last area's images early") \
     X(DM_VK_IMG_LOAD_GPU,        0, live, tex, "", 0, "GPU-written targets at a loading screen: 1 keeps history, 0 keeps all, 2 allows history (the pressure gate is independent)") \
+    X(DM_VK_IMG_LOAD_STAGE,      1, live, tex, "", 0, "Strong uses 16 MiB batches with 32 MiB in flight and releases small image spares during area loads and for 3 s after") \
     X(DM_VK_IMG_GPU_AVAIL_MB,    0, live, tex, "", 0, "=<MiB>: GPU-written images unused for 120 frames may be evicted while MemAvailable is under this many MiB") \
     X(DM_VK_IMG_GPU_REDRAWN,     1, live, tex, "", 0, "=0: under memory pressure any GPU-written image unused 120 frames may go, also one drawn once (its content is lost: Ocarina's plaid floor); default 1: only one the game draws again before reading") \
     X(DM_VK_IMG_HOLD,            0, live, tex, "", 0, "1: while MemAvailable is under the reserve the texture cache's limit does not rise above the last one") \
     X(DM_VK_IMG_KEEP_FRAMES,     VKS_AT_USE, live, tex, "", 0, "=<frames>: while the file-backed pools' deficit gives memory back, every image used in the last that many frames stays (default 300)") \
     X(DM_VK_IMG_LIMIT_MB,        0, live, tex, "", 0, "=<MiB>: the texture cache's limit instead of the measured one and of the profile's low_ram_img_cache_max_mb...") \
     X(DM_VK_IMG_PARK_DRAWN_ONCE, 1, live, tex, "", 0, "=0: a parked GPU-written image the game read long after drawing it expires after DM_VK_IMG_PARK frames like the others (its content is lost: Ocarina's plaid floor); default 1: it stays until a new image is made over its storage or its pool goes") \
+    X(DM_VK_IMG_PARK_ONCE_MB,    16, live, tex, "", 0, "=<MiB> (default 16, capped at 4 on Strong, 0 = off): with DM_VK_IMG_PARK_DRAWN_ONCE, parked GPU-written images of at most 1 MiB drawn in one or two frames and not read since stay too, up to that many MiB (Ocarina's far terrain maps: the road at Lon Lon Ranch streaky)") \
     X(DM_VK_IMG_PARK,            0, live, tex, "", 0, "=<frames>: an image whose last texture object was finalized waits that many frames and a new texture object of the same storage and shape takes it again") \
     X(DM_VK_IMG_PSI,             1, live, tex, "", 0, "1 / 0: the texture cache's answer to memory pressure (/proc/pressure/memory): 1 watches it with hysteresis...") \
     X(DM_VK_IMG_PSI_EASE,        VKS_AT_USE, live, tex, "", 0, "=<percent>: the some avg10 below which the pressure policy lets go, once MemAvailable also holds the reserve...") \
@@ -424,6 +427,7 @@
     X(DM_VK_SCRATCH_KEEP_MS,     2000.0, live, mem, "", 0, "=<ms>: idle staging blocks are kept up to the peak in use over that span (at least 64 MiB); 0: only the 64 MiB, as through 1.0.8") \
     X(DM_VK_SCRATCH_IDLE_MB,       -1, live, mem, "", 0, "=<MiB>: cap retired staging blocks under memory pressure with RAM saver Strong. Ready blocks are separate. -1 keeps the usual limit") \
     X(DM_VK_SCRATCH_READY,       2, live, mem, "", 0, "=<n>: 16 MiB staging blocks a helper (vk-stage) makes and maps ahead, taken when no idle block fits; 0: none") \
+    X(DM_VK_SCRATCH_SMALL,       1, live, mem, "", 0, "1: with RAM saver Strong start a submission or upload batch with 4 MiB of staging if its first request is at most 1 MiB; 0: keep the 16 MiB size") \
     X(DM_VK_SET_NULLS,           0, restart, draw, "", 0, "1: writes null descriptors into descriptor sets written with vkUpdateDescriptorSets as before; by default an...") \
     X(DM_VK_SHADER_STATS,        0, live, shader, "1", 0, "1: counts draws and vertices per vertex / pixel / geometry shader set and logs the top 14 every 2 s as shader...") \
     X(DM_VK_SHARED_SPILL_MB,     16, live, draw, "", 0, "=<MiB>: the shared memory spill buffer of compute programs over the device's shared memory (vka_draw.c...") \
@@ -496,8 +500,8 @@
     X(DM_VK_UNPLACE_REMAP,       0, live, mem, "", 0, "1: giving back a memory pool maps its Vulkan memory again where the driver likes before moving the anonymous...") \
     X(DM_VK_UNPLACE_SPARSE,      0, live, mem, "", 0, "Copy back only populated pages when returning pool memory.") \
     X(DM_VK_UPLOAD_BATCH,        1, live, tex, "", 0, "=0: records a new image's first content into the submission being recorded instead of an upload batch whose...") \
-    X(DM_VK_UPLOAD_BATCH_MB,     64.0, live, tex, "", 0, "=<MiB>: the staging an upload batch takes before it goes to the queue") \
-    X(DM_VK_UPLOAD_INFLIGHT_MB,  256.0, live, tex, "", 0, "=<MiB>: the batch staging in flight above which the replay thread waits for the oldest upload batch") \
+    X(DM_VK_UPLOAD_BATCH_MB,     VKS_AT_USE, live, tex, "", 0, "=<MiB>: the staging an upload batch takes before it goes to the queue (64 MiB, 16 during Strong load staging)") \
+    X(DM_VK_UPLOAD_INFLIGHT_MB,  VKS_AT_USE, live, tex, "", 0, "=<MiB>: the batch staging in flight above which the replay thread waits for the oldest upload batch (256 MiB, 32 during Strong load staging)") \
     X(DM_VK_UPLOAD_MT,           3, live, tex, "", 0, "=<n>: helper threads (vk-upload) deswizzle big block-linear texture uploads with the replay thread, in runs...") \
     X(DM_VK_UPLOAD_MT_MIN,       256 << 10, live, tex, "", 0, "=<bytes>: the smallest texture upload DM_VK_UPLOAD_MT spreads over the helper threads") \
     X(DM_VK_VALIDATE,            VKS_AT_USE, restart, dev, "", 0, "1: turns on the Khronos validation layer when it is installed") \
